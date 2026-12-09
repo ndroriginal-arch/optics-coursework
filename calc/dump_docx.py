@@ -76,6 +76,8 @@ def para_text(p):
             out.append('\t')
         elif tag == q('w:br') and el.get(q('w:type')) == 'page':
             out.append('[РАЗРЫВ СТРАНИЦЫ]')
+        elif tag in (q('w:br'), q('w:cr')):
+            out.append(' ')
         elif tag == q('m:oMath'):
             par, nested = el.getparent(), False
             while par is not None and par is not p:

@@ -3,37 +3,22 @@
 
 python calc/check_docx.py [чистовик.docx] [--draft черновик.docx] [--noai вариант_без_ИИ.docx] [--require-render]
 (без аргументов - чистовик, черновик и вариант «без ИИ»)
-Проверяет:
-- нумерацию рисунков, таблиц, формул: сквозная, без пропусков и повторов; последние номера = последние номера пунктов 1-2
-  базы автора + объекты пункта 3 (P3_COUNT); рисунков и таблиц столько же, сколько подписей;
-- ссылку в тексте на каждый рисунок и таблицу (нет ссылки - ошибка); первая ссылка - строго до объекта: рисунок -
-  абзац с картинкой, таблица - подпись (поздняя ссылка в пункте 3 и среди ссылок правок аудита - ошибка, в остальном
-  тексте автора - предупреждение; номер - целиком: «рисунок 5.1» - не ссылка на рисунок 5); подпись рисунка -
-  следующий элемент тела после абзаца с картинкой, подпись таблицы - прямо над таблицей данных (по XML);
-- картинки (a:blip и v:imagedata; в абзаце рисунка - ровно одна; и в любом другом месте тела) - PNG или JPEG со связью
-  вида image: Pillow открывает (verify) и загружает; у PNG - CRC каждого блока, IEND последний; рисунки пункта 3 - по
-  порядку побайтно равны figures/fig*.png; матрицы формул - в круглых скобках, как у автора; в теле документа - только
-  абзацы и таблицы (блок другого вида дамп не показывает); ни в одной части word/*.xml нет скрытого текста,
-  исправлений, скрытых строк, надписей, вложенных документов, объектов OLE и элементов управления содержимым; в тексте
-  нет ссылок на сноски и комментариев; поля - только содержание (TOC, PAGEREF) и номер страницы в колонтитуле (PAGE);
-- пункт 3 и заключение (p3_numbers): формулы (27)-(49) - все числа по порядку и со знаком против calc/results.json,
-  запись без чисел против утверждённой (calc/p3_formulas.txt), арифметика цепочек «=» и «≈» по показанным числам
-  (соглашение п. 3.1); таблицы 7-9 - целиком, с шапкой, без объединённых ячеек (по XML); заголовки - полный перечень; подписи рисунков и таблиц -
-  целиком; числовые формулы в тексте и подписях - полный перечень по порядку в каждом подразделе; десятичных чисел
-  вне формул и подписей нет;
-- пометки «[уч.» и «[аудит» - только в черновике; правки аудита и «без ИИ» видны в тексте, удалённый текст исчез, знак
-  в конце формулы стоит;
-- десятичная запятая в пункте 3 (точка в формуле - ошибка, в тексте - если это не ссылка вида «п. 3.2», «(5.1)»);
-  во всём документе нет длинного и короткого тире (правило дефиса, CLAUDE.md);
+Проверяет (точный перечень правил и пределы - docs/status.md, «Что сверяет calc/check_docx.py»):
+- нумерацию рисунков, таблиц и формул (сквозная, против базы автора и P3_COUNT); пару «стиль подписи - слово»;
+- ссылки на рисунки и таблицы: есть, первая - строго до объекта (разбор номера - REF_LIST, REF_WHOLE); положение
+  подписей (caption_order);
+- картинки (pictures, p3_pictures); матрицы (matrix_delims); то, что дамп показал бы не так, как видит читатель
+  (body_kinds: скрытие, регистрация изменений, оболочки, сноски, поля, уровень структуры, формульные таблицы);
+- пункт 3 и заключение (p3_numbers, p3_quotes, p3_table_grid): формулы (27)-(49), таблицы 7-9, заголовки, подписи,
+  числовые формулы текста, десятичные числа;
+- пометки «[уч.» и «[аудит» - только в черновике; правки аудита и «без ИИ» видны в тексте; правило дефиса;
   содержание - строки на все заголовки;
-- рендер: в PDF нет «¿» (ошибка формулы); в ODT-рендере каждый встроенный объект - формула (MathML), их столько же,
-  сколько формул Word, и ни одна не шире полосы набора или своей ячейки (LibreOffice обрезает такие формулы, в PDF
-  это не видно по тексту); с --require-render нет рендера или он старше документа - ошибка, без ключа - предупреждение;
-- текстовые дампы output/*_дамп.txt (их получают рецензенты) - от текущих документов;
-- в варианте «без ИИ» формулы (канонический XML всех формул Word), таблицы и десятичные числа с запятой обычного текста
-  те же, что в чистовике (кроме знака в конце формулы из NOAI_EDITS formula_end).
-Пределы: обычный текст без чисел не сверяется (его читают рецензенты); утверждённые записи формул - снимок документа,
-принятого ревью: намеренная правка формулы меняет calc/p3_formulas.txt вместе с ревью этой правки.
+- рендер: PDF без «¿» и не старше документа; ширина формул по ODT (formula_widths, полоса набора - text_width_cm); с
+  --require-render нет рендера или он старше документа - ошибка, без ключа - предупреждение;
+- текстовые дампы output/*_дамп.txt - от текущих документов;
+- вариант «без ИИ» против чистовика (same_formulas): формулы Word, строки таблиц, десятичные числа обычного текста.
+Проверки регрессионные: они рассчитаны на документы, которые собирает calc/build_docx.py, и ловят ошибки сборки и
+правки текста; намеренная маскировка на уровне XML вне перечня - предел (её ищут рецензенты).
 Код возврата: 0 - ошибок нет, 1 - есть ошибки.
 """
 import json
@@ -60,6 +45,10 @@ P3_COUNT = {'fig': 3, 'tab': 3, 'eq': 23}
 CM = {'cm': 1.0, 'mm': 0.1, 'in': 2.54, 'pt': 2.54 / 72}
 CELL_CM, TEXT_CM = 8555 / 566.93, 9355 / 566.93     # ячейка формулы и полоса набора (twip -> см)
 CAP = r'^<(Fig|Tab)Caption> (?:Рисунок|Таблица) (\d+) [-\N{EM DASH}]'
+# ссылка на рисунок или таблицу: слово «рисун…» или «таблиц…» с начала слова и номер целиком - один или последний в
+# перечне через «, » или « и » («рисунки 7, 8 и 9»); «5.1» и «4,5» (дробная запись, перечень без пробела) - не номера
+REF_LIST = r'(?:\d+(?:,\s+|\s+и\s+))*'
+REF_WHOLE = r'(?!\d)(?![.,]\d)'
 
 
 def sv(x, n):
@@ -67,13 +56,16 @@ def sv(x, n):
     return f'{x:.{n}f}'.replace('.', ',')
 
 
-def formula_widths(odt, expected=None):
-    """Ширина формул по раскладке LibreOffice: размер объекта формулы (svg:width) в ODT-рендере. Каждый встроенный
-    объект - формула (по манифесту - вложение типа формулы, его content.xml - MathML), формул - expected (столько,
-    сколько формул Word в docx; поштучное соответствие не сверяется), у каждой распознана ширина; формула в тексте не
-    шире полосы набора; формула в ячейке любой таблицы - не шире ячейки (сумма ширин её столбцов минус внутренние поля,
-    каждое поле - своё, иначе общее), в формульной таблице - и не шире CELL_CM; иначе - ошибка (LibreOffice обрезает
-    формулу, Word переносит или выводит за поле). Запас меньше 0,6 см до полосы набора или до CELL_CM - предупреждение."""
+def formula_widths(odt, expected=None, text_cm=None):
+    """Ширина формул по раскладке LibreOffice: размер объекта формулы (svg:width) в content.xml ODT-рендера.
+    Встроенные объекты: каждый draw:object стоит в draw:frame и это формула (по манифесту - вложение типа формулы,
+    корень его content.xml - непустой элемент MathML math); объектов OLE (draw:object-ole) нет; формул - expected
+    (столько, сколько формул Word в docx; поштучное соответствие не сверяется), у каждой распознана ширина. Формула в
+    тексте - не шире полосы набора text_cm (по параметрам раздела docx; без него - TEXT_CM); формула в ячейке любой
+    таблицы - не шире ячейки в каждом её повторе (сумма ширин её столбцов минус внутренние поля из автоматического
+    стиля ячейки в content.xml: у каждой стороны своё, иначе общее; наследование стилей не учитывается); в формульной
+    таблице (ровно два столбца, 8555 и 800 twip) - и не шире CELL_CM. Иначе - ошибка (LibreOffice обрезает формулу,
+    Word переносит или выводит за поле). Запас меньше 0,6 см до полосы набора или до CELL_CM - предупреждение."""
     import zipfile
     from lxml import etree
     D = '{urn:oasis:names:tc:opendocument:xmlns:drawing:1.0}'
@@ -81,23 +73,26 @@ def formula_widths(odt, expected=None):
     T = '{urn:oasis:names:tc:opendocument:xmlns:table:1.0}'
     ST = '{urn:oasis:names:tc:opendocument:xmlns:style:1.0}'
     FO = '{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}'
-    z = zipfile.ZipFile(odt)
-    root = etree.fromstring(z.read('content.xml'))
-    styles = {st.get(ST + 'name'): st for st in root.iter(ST + 'style')}
     MF = '{urn:oasis:names:tc:opendocument:xmlns:manifest:1.0}'
     XL = '{http://www.w3.org/1999/xlink}'
     FORMULA = 'application/vnd.oasis.opendocument.formula'
+    text_cm = TEXT_CM if text_cm is None else text_cm
+    z = zipfile.ZipFile(odt)
+    root = etree.fromstring(z.read('content.xml'))
+    styles = {st.get(ST + 'name'): st for st in root.iter(ST + 'style')}
     man = {e.get(MF + 'full-path'): e.get(MF + 'media-type')
            for e in etree.fromstring(z.read('META-INF/manifest.xml')).iter(MF + 'file-entry')}
 
     def kind(obj):
-        """Тип встроенного объекта: FORMULA, если по манифесту это вложение типа формулы и его content.xml - MathML."""
+        """Тип встроенного объекта: FORMULA, если по манифесту это вложение типа формулы и корень его content.xml -
+        непустой элемент MathML math."""
         h = (obj.get(XL + 'href') or '').removeprefix('./').rstrip('/')
         t = man.get(h + '/') if h else None
         if t != FORMULA:
             return t or 'без ссылки на вложение'
         try:
-            ok = etree.fromstring(z.read(h + '/content.xml')).tag == '{http://www.w3.org/1998/Math/MathML}math'
+            m_ = etree.fromstring(z.read(h + '/content.xml'))
+            ok = m_.tag == '{http://www.w3.org/1998/Math/MathML}math' and len(m_) > 0
         except (KeyError, etree.XMLSyntaxError):
             ok = False
         return FORMULA if ok else 'формула без MathML'
@@ -106,27 +101,40 @@ def formula_widths(odt, expected=None):
         m_ = re.fullmatch(r'([\d.]+)(cm|mm|in|pt)', v or '')
         return float(m_.group(1)) * CM[m_.group(2)] if m_ else None
 
-    def prop(name, kind, attr):
+    def prop(name, kind_, attr):
         st = styles.get(name)
-        pr = st.find(ST + kind) if st is not None else None
+        pr = st.find(ST + kind_) if st is not None else None
         return pr.get(attr) if pr is not None else None
 
-    def cell_width(cell):
-        """Ширина содержимого ячейки: сумма ширин её столбцов минус внутренние поля; None - если не определить."""
-        tbl = next(a for a in cell.iterancestors() if a.tag == T + 'table')
+    def columns(tbl):
         cols = []
         for c in tbl.iter(T + 'table-column'):
             if next(a for a in c.iterancestors() if a.tag == T + 'table') is tbl:
                 w = length(prop(c.get(T + 'style-name'), 'table-column-properties', ST + 'column-width'))
                 cols += [w] * int(c.get(T + 'number-columns-repeated') or 1)
+        return cols
+
+    def formula_table(tbl):
+        """Формульная таблица сборки: ровно два столбца, 8555 и 800 twip (с точностью 0,01 см)."""
+        cols = columns(tbl)
+        return (len(cols) == 2 and None not in cols and abs(cols[0] - CELL_CM) < 0.01
+                and abs(cols[1] - 800 / 566.93) < 0.01)
+
+    def cell_width(cell):
+        """Ширина содержимого ячейки - наименьшая по её повторам (number-columns-repeated): сумма ширин её столбцов
+        минус внутренние поля; None - если не определить."""
+        tbl = next(a for a in cell.iterancestors() if a.tag == T + 'table')
+        cols = columns(tbl)
         idx = 0
         for c in cell.getparent():
             if c is cell:
                 break
             if c.tag in (T + 'table-cell', T + 'covered-table-cell'):
                 idx += int(c.get(T + 'number-columns-repeated') or 1)
-        span = cols[idx:idx + int(cell.get(T + 'number-columns-spanned') or 1)]
-        if not span or None in span:
+        span = int(cell.get(T + 'number-columns-spanned') or 1)
+        reps = int(cell.get(T + 'number-columns-repeated') or 1)
+        spans = [cols[idx + r * span:idx + (r + 1) * span] for r in range(reps)]
+        if any(len(s) != span or None in s for s in spans):
             return None
         name = cell.get(T + 'style-name')
         raw = {k: prop(name, 'table-cell-properties', FO + k) for k in ('padding', 'padding-left', 'padding-right')}
@@ -134,9 +142,16 @@ def formula_widths(odt, expected=None):
         if any(raw[k] is not None and val[k] is None for k in raw):
             return None                               # поле задано, но не распознано
         common = val['padding'] or 0.0                # каждая сторона - своё поле, иначе общее fo:padding, иначе 0
-        return sum(span) - sum(common if val[k] is None else val[k] for k in ('padding-left', 'padding-right'))
+        pad = sum(common if val[k] is None else val[k] for k in ('padding-left', 'padding-right'))
+        return min(sum(s) for s in spans) - pad
 
     errs, warns = [], []
+    ole = sum(1 for _ in root.iter(D + 'object-ole'))
+    if ole:
+        errs.append(f'в ODT-рендере объекты OLE (draw:object-ole): {ole} - встроенные объекты должны быть формулами')
+    framed = sum(len(fr.findall(D + 'object')) for fr in root.iter(D + 'frame'))
+    if framed != sum(1 for _ in root.iter(D + 'object')):
+        errs.append('в ODT-рендере встроенный объект вне draw:frame - ширина не проверена')
     total = measured = 0
     for fr in root.iter(D + 'frame'):
         objs = fr.findall(D + 'object')
@@ -153,13 +168,12 @@ def formula_widths(odt, expected=None):
             continue
         measured += 1
         cell = next((a for a in fr.iterancestors() if a.tag == T + 'table-cell'), None)
+        formula_cell = False
         if cell is None:
-            limit, where = TEXT_CM, 'формула в тексте'
+            limit, where = text_cm, 'формула в тексте'
         else:
             tbl = next(a for a in cell.iterancestors() if a.tag == T + 'table')
-            nxt = cell.getnext()
-            num = ''.join(nxt.itertext()).strip() if nxt is not None else None
-            formula_cell = cell.getprevious() is None and num is not None and re.fullmatch(r'(\(\d+\))?', num)
+            formula_cell = formula_table(tbl) and cell.getprevious() is None
             last = ''.join(list(tbl.iter(T + 'table-cell'))[-1].itertext()).strip()
             where = f'формула {last or "без номера"}' if formula_cell else f'формула в таблице {tbl.get(T + "name")}'
             avail = cell_width(cell)
@@ -183,6 +197,26 @@ def formula_widths(odt, expected=None):
         errs.append(f'формул (вложений типа формулы с MathML) в ODT-рендере {total}, формул Word в документе '
                     f'{expected} - перенесены не все')
     return errs, warns
+
+
+def text_width_cm(path):
+    """Полоса набора docx, см - наименьшая по разделам: ширина листа минус левое и правое поле и переплёт; None, если
+    у раздела нет размеров листа и полей или текст в несколько колонок."""
+    import zipfile
+    from lxml import etree
+    from dump_docx import q
+    doc = etree.fromstring(zipfile.ZipFile(path).read('word/document.xml'))
+    out = []
+    for s in doc.iter(q('w:sectPr')):
+        sz, mar, cols = s.find(q('w:pgSz')), s.find(q('w:pgMar')), s.find(q('w:cols'))
+        try:
+            if cols is not None and int(cols.get(q('w:num')) or 1) > 1:
+                return None
+            out.append((int(sz.get(q('w:w'))) - sum(int(mar.get(q('w:' + k)) or 0)
+                                                    for k in ('left', 'right', 'gutter'))) / 566.93)
+        except (AttributeError, TypeError, ValueError):
+            return None
+    return min(out) if out else None
 
 
 def eq_numbers(lines):
@@ -569,7 +603,7 @@ def p3_numbers(lines, i3, plain=None, ends=None):
         errs.append(f'десятичное число {t} в обычном тексте пункта 3 или заключения (величина - только формулой)')
     # десятичная точка в тексте: «7.9», «(7.2 мм)» - ошибка; ссылки «п. 3.2», «§ 5.2», «рис. 5.6» и номер формулы в
     # скобках целиком «(5.1)» - нет
-    for m in re.finditer(r'(?<![\d,.])\d+\.\d+(?![\d])', plain_text):
+    for m in re.finditer(r'(?<![\d,])\d+(?:\.\d+)+(?!\d)(?!,\d)', plain_text):   # «7.25», «5.2.1» - целиком
         before = plain_text[max(0, m.start() - 12):m.start()]
         after = plain_text[m.end():m.end() + 1]
         ref = re.search(r'(?:п\.|пп\.|§|с\.|рис\.|табл\.|разд\.|гл\.|формул\w*)\s*$', before)
@@ -590,6 +624,9 @@ def check(path, draft, noai=False, need_render=False):
         if m:
             caps[m.group(1)].append(int(m.group(2)))
             pos[(m.group(1), int(m.group(2)))] = i
+        w_ = re.match(r'^<(Fig|Tab)Caption> (\S*)', l)         # стиль подписи и её первое слово - в паре
+        if w_ and w_.group(2) != {'Fig': 'Рисунок', 'Tab': 'Таблица'}[w_.group(1)]:
+            errs.append(f'подпись стиля {w_.group(1)}Caption начинается со слова «{w_.group(2)}»: «{l[:50]}»')
     eqs = eq_numbers(lines)
     want = {k: v + P3_COUNT[k] for k, v in base_last().items()}
     for name, key, seq in (('рисунков', 'fig', caps['Fig']), ('таблиц', 'tab', caps['Tab']), ('формул', 'eq', eqs)):
@@ -610,13 +647,13 @@ def check(path, draft, noai=False, need_render=False):
     # правка А4): место ссылки задаёт сборка, поэтому ссылка после объекта - ошибка, а не замечание автору
     a3 = set()
     for kind, fid, old, new in build_docx.AUDIT_FIXES:
-        for w_, nums in re.findall(r'(рисун|таблиц)\w*\s+((?:\d+\s*(?:,|и)\s*)*\d+)', new):
+        for w_, nums in re.findall(rf'(?<!\w)(рисун|таблиц)\w*\s+({REF_LIST}\d+){REF_WHOLE}', new, re.I):
             for n_ in re.findall(r'\d+', nums):
-                a3.add(('Fig' if w_ == 'рисун' else 'Tab', int(n_)))
+                a3.add(('Fig' if w_.lower() == 'рисун' else 'Tab', int(n_)))
     skip = ('<FigCaption>', '<TabCaption>', '<10>', '<20>')
     for kind, word, seq in (('Fig', 'рисун', caps['Fig']), ('Tab', 'таблиц', caps['Tab'])):
         for n in seq:
-            r = re.compile(rf'{word}\w*\s+(?:\d+\s*(?:,|и)\s*)*{n}\b(?![.,]\d)', re.I)   # «5.1» - не номер 5
+            r = re.compile(rf'(?<!\w){word}\w*\s+{REF_LIST}{n}{REF_WHOLE}', re.I)
             first = next((i for i, l in enumerate(lines) if not l.startswith(skip) and r.search(l)), None)
             obj = pos[(kind, n)]
             if kind == 'Fig':          # рисунок - абзац с картинкой, подпись - сразу под ним
@@ -709,7 +746,11 @@ def check(path, draft, noai=False, need_render=False):
         if not os.path.exists(odt) or os.path.getmtime(odt) < os.path.getmtime(path):
             miss.append(f'нет свежего ODT-рендера {os.path.relpath(odt, ROOT)}: ширина формул не проверена')
         else:
-            e2, w2 = formula_widths(odt, len(math_elements(path)))
+            tw = text_width_cm(path)
+            if tw is None:
+                errs.append('полоса набора docx не определена (раздел без размеров листа и полей или колонки) - '
+                            'формулы в тексте сверены с 16,50 см')
+            e2, w2 = formula_widths(odt, len(math_elements(path)), tw)
             errs += e2
             warns += w2
     info = (f'{os.path.relpath(path, ROOT)}: рисунков {len(caps["Fig"])}, таблиц {len(caps["Tab"])}, формул {len(eqs)}, '
@@ -802,6 +843,9 @@ def pictures(path):
     bad = [i for i in other if not image_ok(i)]
     if bad:
         errs.append(f'картинки вне абзацев рисунков без целого файла PNG или JPEG со связью вида image: {bad}')
+    links = sum(1 for b in body.iter(A + 'blip') if b.get(RN + 'link') is not None)
+    if links:
+        errs.append(f'картинки с внешней ссылкой r:link: {links} - проверяется только вложенный файл')
     return good, errs
 
 
@@ -913,73 +957,132 @@ def p3_table_grid(path):
     return errs
 
 
-def field_kinds(root):
-    """Поля Word в части документа: {первое слово инструкции (TOC, PAGEREF, …): число}. Инструкция поля собирается из
-    всех w:instrText между fldChar begin и separate (или end), вложенные поля - стеком; w:fldSimple - по w:instr."""
-    from collections import Counter
-    from dump_docx import q
-    stack, kinds = [], Counter()
+REVISIONS = ('ins', 'del', 'moveFrom', 'moveTo', 'moveFromRangeStart', 'moveFromRangeEnd', 'moveToRangeStart',
+             'moveToRangeEnd', 'rPrChange', 'pPrChange', 'sectPrChange', 'tblPrChange', 'tblPrExChange', 'trPrChange',
+             'tcPrChange', 'tblGridChange', 'numberingChange', 'cellIns', 'cellDel', 'cellMerge',
+             'customXmlInsRangeStart', 'customXmlInsRangeEnd', 'customXmlDelRangeStart', 'customXmlDelRangeEnd',
+             'customXmlMoveFromRangeStart', 'customXmlMoveFromRangeEnd', 'customXmlMoveToRangeStart',
+             'customXmlMoveToRangeEnd')     # все элементы регистрации изменений WordprocessingML
 
-    def first(s):
-        return (s.split() or [''])[0].upper()
+
+def fields_of(root):
+    """Поля Word в части документа по порядку: [(вид - первое слово инструкции, инструкция, внутри поля TOC)].
+    Инструкция собирается из всех w:instrText между fldChar begin и separate (или end), вложенные поля - стеком;
+    w:fldSimple - по w:instr. Непарные маркеры и незакрытые поля - отдельные виды в скобках."""
+    from dump_docx import q
+    stack, out = [], []
+
+    def done(instr, inside):
+        out.append(((instr.split() or [''])[0].upper(), instr.strip(), inside))
     for e in root.iter(q('w:fldChar'), q('w:instrText'), q('w:fldSimple')):
         if e.tag == q('w:fldSimple'):
-            kinds[first(e.get(q('w:instr')) or '')] += 1
+            done(e.get(q('w:instr')) or '', any(s['kind'] == 'TOC' for s in stack))
         elif e.tag == q('w:instrText'):
-            if stack and stack[-1] is not None:
-                stack[-1] += e.text or ''
+            if stack and stack[-1]['kind'] is None:
+                stack[-1]['instr'] += e.text or ''
             else:
-                kinds['(инструкция вне поля)'] += 1
+                out.append(('(инструкция вне поля)', e.text or '', False))
         else:
             t = e.get(q('w:fldCharType'))
             if t == 'begin':
-                stack.append('')
-            elif t == 'separate' and stack and stack[-1] is not None:
-                kinds[first(stack[-1])] += 1
-                stack[-1] = None
+                stack.append({'instr': '', 'kind': None})
+            elif t == 'separate' and stack and stack[-1]['kind'] is None:
+                stack[-1]['kind'] = (stack[-1]['instr'].split() or [''])[0].upper()
+                done(stack[-1]['instr'], any(s['kind'] == 'TOC' for s in stack[:-1]))
             elif t == 'end' and stack:
                 top = stack.pop()
-                if top is not None:
-                    kinds[first(top)] += 1
-    return kinds
+                if top['kind'] is None:
+                    done(top['instr'], any(s['kind'] == 'TOC' for s in stack))
+            else:
+                out.append(('(непарный маркер поля)', t or '', False))
+    return out + [('(незакрытое поле)', s['instr'], False) for s in stack]
 
 
 def body_kinds(path):
-    """В теле документа - только абзацы, таблицы и параметры раздела: блок другого вида (w:sdt и т. п.) дамп не
-    показывает, и проверки его бы не увидели. Ни в одной части word/*.xml пакета (тело, стили, нумерация, сноски,
-    колонтитулы, настройки) нет того, что дамп показывает не так, как видит читатель: скрытого текста (w:vanish,
-    w:specVanish), исправлений (w:ins, w:del, w:moveFrom, w:moveTo), скрытых строк таблиц (w:hidden), надписей
-    (w:txbxContent), вложенных документов (w:altChunk), объектов OLE (w:object), элементов управления содержимым
-    (w:sdt). В тексте нет ссылок на сноски и комментариев (их текст дамп не показывает). Поля: в тексте - только
-    содержание (TOC, PAGEREF), в колонтитулах - только номер страницы (PAGE), в других частях полей нет (дамп берёт
-    сохранённый результат поля, а Word при обновлении полей его пересчитает). -> список ошибок."""
+    """То, что дамп показал бы не так, как видит читатель. В теле документа (w:body в word/document.xml) - только
+    абзацы, таблицы и параметры раздела (w:sectPr). Ни в одной части word/*.xml пакета (тело, стили, нумерация, сноски,
+    колонтитулы, настройки) нет: скрытия (w:vanish, w:specVanish, w:hidden у строки таблицы; с явным значением
+    «выключено» - не скрытие), регистрации изменений (все элементы REVISIONS), надписей (w:txbxContent), вложенных
+    документов (w:altChunk), объектов OLE (w:object), элементов управления содержимым (w:sdt), оболочек w:customXml. В
+    тексте нет ссылок на сноски и комментариев. Уровень структуры (w:outlineLvl) - только у абзацев стилей 1 и 2: у
+    других абзацев тела его нет ни прямо, ни через стиль (с наследованием w:basedOn). В формульных таблицах (сетка
+    8555 + 800) в каждой строке ровно две ячейки. Поля (вид - первое слово собранной инструкции): в document.xml - не
+    больше одного поля TOC и поля PAGEREF только внутри него, на существующие закладки; в колонтитулах (части по связям
+    header и footer) - только PAGE; в других частях полей нет; непарных маркеров и незакрытых полей нет. Место и
+    результат полей не сверяются. -> список ошибок."""
     import zipfile
     from collections import Counter
     from lxml import etree
     from dump_docx import q
-    body = etree.fromstring(zipfile.ZipFile(path).read('word/document.xml')).find(q('w:body'))
+    z = zipfile.ZipFile(path)
+    doc = etree.fromstring(z.read('word/document.xml'))
+    body = doc.find(q('w:body'))
     other = Counter(etree.QName(e).localname for e in body if e.tag not in (q('w:p'), q('w:tbl'), q('w:sectPr')))
     errs = [f'в теле документа блоки, которых не видит дамп: {dict(other)}'] if other else []
-    z = zipfile.ZipFile(path)
-    special = [q('w:' + t) for t in ('vanish', 'specVanish', 'ins', 'del', 'moveFrom', 'moveTo', 'hidden',
-                                      'txbxContent', 'altChunk', 'object', 'sdt')]
+    toggles = [q('w:vanish'), q('w:specVanish'), q('w:hidden')]
+    special = toggles + [q('w:' + t) for t in REVISIONS + ('txbxContent', 'altChunk', 'object', 'sdt', 'customXml')]
     notes = [q('w:' + t) for t in ('footnoteReference', 'endnoteReference', 'commentReference', 'commentRangeStart')]
+
+    def counts(e):
+        if e.tag == q('w:hidden') and e.getparent().tag != q('w:trPr'):
+            return False                              # w:hidden стиля - скрытие из списка стилей, не текста
+        return not (e.tag in toggles and (e.get(q('w:val')) or '').lower() in ('0', 'false', 'off'))
+    rels = etree.fromstring(z.read('word/_rels/document.xml.rels'))
+    hf = {'word/' + (r.get('Target') or '').lstrip('/').removeprefix('word/') for r in rels
+          if (r.get('Type') or '').endswith(('/header', '/footer'))}
     for n in sorted(n for n in z.namelist() if n.startswith('word/') and n.endswith('.xml') and '/_rels/' not in n):
-        root = etree.fromstring(z.read(n))
-        found = Counter(etree.QName(e).localname for e in root.iter(*special))
+        root = doc if n == 'word/document.xml' else etree.fromstring(z.read(n))
+        found = Counter(etree.QName(e).localname for e in root.iter(*special) if counts(e))
         if found:
-            errs.append(f'{n}: скрытый текст, исправления или вложения, которые дамп показывает не так, как видит '
+            errs.append(f'{n}: скрытие, исправления или оболочки, которые дамп показывает не так, как видит '
                         f'читатель: {dict(found)}')
+        fields = fields_of(root)
         if n == 'word/document.xml':
             refs = Counter(etree.QName(e).localname for e in root.iter(*notes))
             if refs:
                 errs.append(f'в тексте ссылки на сноски или комментарии (их текст дамп не показывает): {dict(refs)}')
-        allowed = ({'TOC', 'PAGEREF'} if n == 'word/document.xml'
-                   else {'PAGE'} if re.fullmatch(r'word/(header|footer)\d*\.xml', n) else set())
-        bad = {k: v for k, v in field_kinds(root).items() if k not in allowed}
+            marks = {b.get(q('w:name')) for b in root.iter(q('w:bookmarkStart'))}
+            bad = [f for f in fields if not ((f[0] == 'TOC' and not f[2]) or (
+                f[0] == 'PAGEREF' and f[2] and len(f[1].split()) > 1 and f[1].split()[1] in marks))]
+            bad += [f for f in fields if f[0] == 'TOC'][1:]
+        elif n in hf:
+            bad = [f for f in fields if f[0] != 'PAGE']
+        else:
+            bad = fields
         if bad:
-            errs.append(f'{n}: поля Word кроме {sorted(allowed) or "никаких"}: {bad} - дамп показывает сохранённый '
-                        f'результат, Word при обновлении пересчитает')
+            errs.append(f'{n}: поля вне правила (в тексте - одно поле TOC и PAGEREF внутри него на существующие '
+                        f'закладки, в колонтитулах - PAGE): {[(f[0], f[1][:40]) for f in bad[:3]]}, всего {len(bad)} - '
+                        f'дамп показывает сохранённый результат поля, а Word его пересчитает')
+    # уровень структуры: заголовок для дампа и проверок - абзац стиля 1 или 2
+    sty = etree.fromstring(z.read('word/styles.xml'))
+    st = {s.get(q('w:styleId')): s for s in sty.iter(q('w:style'))}
+
+    def outline(sid, seen=()):
+        s = st.get(sid)
+        if s is None or sid in seen:
+            return None
+        o = s.find(f"{q('w:pPr')}/{q('w:outlineLvl')}")
+        if o is not None:
+            return o.get(q('w:val'))
+        b = s.find(q('w:basedOn'))
+        return outline(b.get(q('w:val')), seen + (sid,)) if b is not None else None
+    default = next((s.get(q('w:styleId')) for s in sty.iter(q('w:style'))
+                    if s.get(q('w:type')) == 'paragraph' and s.get(q('w:default')) in ('1', 'true')), None)
+    lvl = Counter()
+    for p in body.iter(q('w:p')):
+        ps = p.find(f"{q('w:pPr')}/{q('w:pStyle')}")
+        sid = ps.get(q('w:val')) if ps is not None else default
+        o = p.find(f"{q('w:pPr')}/{q('w:outlineLvl')}")
+        v = o.get(q('w:val')) if o is not None else outline(sid)
+        if v not in (None, '9') and (o is not None or sid not in ('1', '2')):
+            lvl[sid or '(без стиля)'] += 1
+    if lvl:
+        errs.append(f'абзацы с уровнем структуры вне стилей 1 и 2 (дамп не считает их заголовками): {dict(lvl)}')
+    rows = sum(1 for tb in body.iter(q('w:tbl'))
+               if [g.get(q('w:w')) for g in tb.iterfind(f"{q('w:tblGrid')}/{q('w:gridCol')}")] == ['8555', '800']
+               for tr in tb.findall(q('w:tr')) if len(tr.findall(q('w:tc'))) != 2)
+    if rows:
+        errs.append(f'строк формульных таблиц не из двух ячеек: {rows} (дамп читает первые две)')
     return errs
 
 
@@ -1081,7 +1184,9 @@ def same_formulas(final, noai):
         for p in doc.iter(q('w:p')):
             if any(a.tag == q('w:tbl') for a in p.iterancestors()):
                 continue
-            t = ''.join(x.text or '' for x in p.iter(q('w:t'))).translate(plain).replace('−', '-')
+            t = ''.join(x.text or '' if x.tag == q('w:t') else ' ' for x in p.iter(
+                q('w:t'), q('w:tab'), q('w:br'), q('w:cr'), q('w:ptab'), q('w:sym'), q('m:oMath'), q('w:drawing'),
+                q('w:pict'))).translate(plain).replace('−', '-')
             out += re.findall(r'(?<![\d,])-?\d+,\d+', t)      # проза: «-0,125» - отрицательное и после слова
         return out
     na, nb = text_numbers(final), text_numbers(noai)
