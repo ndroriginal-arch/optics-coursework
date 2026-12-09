@@ -1,0 +1,13 @@
+# Круг подтверждения с картинками (разрешение пользователя 2026-12-09): страницы учебника, затем новые рисунки 8-9
+review/inputs/pages/p06.png
+review/inputs/pages/p17.png
+review/inputs/pages/p24.png
+review/inputs/pages/p25.png
+review/inputs/pages/p30.png
+review/inputs/pages/p36.png
+review/inputs/pages/p37.png
+review/inputs/pages/p38.png
+review/inputs/pages/p41.png
+review/inputs/pages/p43.png
+figures/fig08.png
+figures/fig09.png
