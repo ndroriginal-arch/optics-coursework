@@ -4,6 +4,8 @@
 python calc/dump_docx.py <файл.docx> [выход.txt]
 Строки титульного листа с фамилией и группой студента выводятся со значением «[скрыто]» (дампы получают рецензенты).
 Формулы Word выводятся в «ёлочках» линейной записью: дробь (a)/(b), индекс x_{i}, степень x^{'}, матрица [[a, b], [c, d]].
+Строка обычной таблицы - ячейки через « | », абзацы ячейки через « / »; знак «|» в тексте ячейки выводится как «¦»
+(граница ячеек однозначна).
 Нужен ревьюерам (Codex, Antigravity) и проверке calc/check_docx.py.
 """
 import sys
@@ -118,7 +120,8 @@ def dump(path):
                 lines.append(f'[ТАБЛИЦА: {len(rows)} строк]')
                 for r in rows:
                     cells = r.findall('w:tc', NS)
-                    lines.append('  | ' + ' | '.join(' / '.join(para_text(p) for p in c.findall('.//w:p', NS))
+                    lines.append('  | ' + ' | '.join(' / '.join(para_text(p).replace('|', '¦')
+                                                                for p in c.findall('.//w:p', NS))
                                                      for c in cells) + ' |')
     return lines
 

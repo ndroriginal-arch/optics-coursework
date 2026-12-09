@@ -16,6 +16,7 @@ AUDIT_FIXES (ошибки аудита, docs/audit_p1_p2.md); если текс�
 Пометки для ревьюеров «[уч. …]» и «[аудит Аn]» (синим) - только в черновике.
 """
 import copy
+import itertools
 import json
 import os
 import re
@@ -1233,6 +1234,9 @@ DUMPS = {'--final': os.path.join(ROOT, 'output', 'чистовик_дамп.txt'
          'base': os.path.join(ROOT, 'output', 'база_автора_дамп.txt')}
 
 
+_ATTEMPTS = itertools.count()       # номер вызова publish в этом процессе - часть имени копий
+
+
 def publish(plan):
     """Заменить файлы комплекта (готовый файл -> место): сначала резервные копии прежних файлов, затем замены. Сбой
     любой замены (файл открыт в Word и т. п.) - уже заменённые файлы возвращаются к прежним по одному; файл, который
@@ -1240,7 +1244,7 @@ def publish(plan):
     затирает), пути - в сообщении об ошибке; вернуть файл по этому пути - вручную. Одновременные
     сборки не предусмотрены (сборку запускает один исполнитель по очереди), блокировки нет."""
     backups, replaced, keep = [], [], set()
-    tag = f'{time.time_ns()}-{os.getpid()}'                    # копии каждой попытки - под своими именами: повтор
+    tag = f'{time.time_ns()}-{os.getpid()}-{next(_ATTEMPTS)}'  # копии каждой попытки - под своими именами: повтор
     try:                                                       # сборки не затирает копию, оставленную прошлым сбоем
         for k, (src, dst) in enumerate(plan):
             bak = os.path.join(STAGE, f'bak{tag}-{k}_' + os.path.basename(dst)) if os.path.exists(dst) else None

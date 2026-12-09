@@ -6,14 +6,18 @@ python calc/check_docx.py [чистовик.docx] [--draft черновик.docx
 Проверяет:
 - нумерацию рисунков, таблиц, формул: сквозная, без пропусков и повторов; последние номера = последние номера пунктов 1-2
   базы автора + объекты пункта 3 (P3_COUNT); рисунков и таблиц столько же, сколько подписей;
-- ссылку в тексте на каждый рисунок и таблицу - до самого объекта (ссылки, которые ставят правки аудита, - ошибка);
-- картинки (в абзацах рисунков и в любом другом месте тела) - PNG или JPEG со связью вида image, Pillow: verify (у PNG -
-  структура и контрольные суммы) и загрузка пикселей; подпись рисунка - сразу под абзацем с картинкой; рисунки пункта 3 - по порядку
-  побайтно равны figures/fig*.png; матрицы формул - в круглых скобках, как у автора; в теле документа - только
-  абзацы и таблицы (блок другого вида дамп не показывает);
+- ссылку в тексте на каждый рисунок и таблицу (нет ссылки - ошибка); первая ссылка - строго до объекта: рисунок -
+  абзац с картинкой, таблица - подпись (поздняя ссылка в пункте 3 и среди ссылок правок аудита - ошибка, в остальном
+  тексте автора - предупреждение); подпись рисунка - следующий элемент тела после абзаца с картинкой, подпись
+  таблицы - прямо над таблицей (по XML);
+- картинки (a:blip и v:imagedata; в абзаце рисунка - ровно одна; и в любом другом месте тела) - PNG или JPEG со связью
+  вида image: Pillow открывает (verify) и загружает; у PNG - CRC каждого блока, IEND последний; рисунки пункта 3 - по
+  порядку побайтно равны figures/fig*.png; матрицы формул - в круглых скобках, как у автора; в теле документа - только
+  абзацы и таблицы (блок другого вида дамп не показывает), нигде нет скрытого текста, исправлений, надписей, вложенных
+  документов, объектов OLE и элементов управления содержимым;
 - пункт 3 и заключение (p3_numbers): формулы (27)-(49) - все числа по порядку и со знаком против calc/results.json,
   запись без чисел против утверждённой (calc/p3_formulas.txt), арифметика цепочек «=» и «≈» по показанным числам
-  (соглашение п. 3.1); таблицы 7-9 - целиком, с шапкой; заголовки - полный перечень; подписи рисунков и таблиц -
+  (соглашение п. 3.1); таблицы 7-9 - целиком, с шапкой, без объединённых ячеек (по XML); заголовки - полный перечень; подписи рисунков и таблиц -
   целиком; числовые формулы в тексте и подписях - полный перечень по порядку в каждом подразделе; десятичных чисел
   вне формул и подписей нет;
 - пометки «[уч.» и «[аудит» - только в черновике; правки аудита и «без ИИ» видны в тексте, удалённый текст исчез, знак
@@ -21,12 +25,12 @@ python calc/check_docx.py [чистовик.docx] [--draft черновик.docx
 - десятичная запятая в пункте 3 (точка в формуле - ошибка, в тексте - если это не ссылка вида «п. 3.2», «(5.1)»);
   во всём документе нет длинного и короткого тире (правило дефиса, CLAUDE.md);
   содержание - строки на все заголовки;
-- рендер: в PDF нет «¿» (ошибка формулы); по ODT-рендеру ни одна формула не шире ячейки или полосы набора (LibreOffice
-  обрезает такие формулы, в PDF это не видно по тексту); с --require-render нет рендера или он старше документа -
-  ошибка, без ключа - предупреждение;
+- рендер: в PDF нет «¿» (ошибка формулы); в ODT-рендере объектов формул столько же, сколько формул Word, и ни одна не
+  шире полосы набора или своей ячейки (LibreOffice обрезает такие формулы, в PDF это не видно по тексту); с
+  --require-render нет рендера или он старше документа - ошибка, без ключа - предупреждение;
 - текстовые дампы output/*_дамп.txt (их получают рецензенты) - от текущих документов;
-- в варианте «без ИИ» формулы (канонический XML всех формул Word), таблицы и десятичные числа обычного текста те же,
-  что в чистовике (кроме знака в конце формулы из NOAI_EDITS formula_end).
+- в варианте «без ИИ» формулы (канонический XML всех формул Word), таблицы и десятичные числа с запятой обычного текста
+  те же, что в чистовике (кроме знака в конце формулы из NOAI_EDITS formula_end).
 Пределы: обычный текст без чисел не сверяется (его читают рецензенты); утверждённые записи формул - снимок документа,
 принятого ревью: намеренная правка формулы меняет calc/p3_formulas.txt вместе с ревью этой правки.
 Код возврата: 0 - ошибок нет, 1 - есть ошибки.
@@ -62,44 +66,94 @@ def sv(x, n):
     return f'{x:.{n}f}'.replace('.', ',')
 
 
-def formula_widths(odt):
-    """Ширина формул по раскладке LibreOffice: размер объекта формулы (svg:width) в ODT-рендере. Формула в формульной
-    таблице шире ячейки или формула в тексте шире полосы набора -> ошибка (LibreOffice обрезает её, Word переносит или
-    выводит за поле); запас меньше 0,6 см -> предупреждение."""
+def formula_widths(odt, expected=None):
+    """Ширина формул по раскладке LibreOffice: размер объекта формулы (svg:width) в ODT-рендере. Объектов формул -
+    expected (столько, сколько формул Word в docx), у каждого распознана ширина; формула в тексте не шире полосы набора;
+    формула в ячейке любой таблицы - не шире ячейки (сумма ширин её столбцов минус внутренние поля), в формульной
+    таблице - и не шире CELL_CM; иначе - ошибка (LibreOffice обрезает формулу, Word переносит или выводит за поле).
+    Запас меньше 0,6 см до полосы набора или до CELL_CM - предупреждение."""
     import zipfile
     from lxml import etree
     D = '{urn:oasis:names:tc:opendocument:xmlns:drawing:1.0}'
     S = '{urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0}'
     T = '{urn:oasis:names:tc:opendocument:xmlns:table:1.0}'
+    ST = '{urn:oasis:names:tc:opendocument:xmlns:style:1.0}'
+    FO = '{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}'
     root = etree.fromstring(zipfile.ZipFile(odt).read('content.xml'))
+    styles = {st.get(ST + 'name'): st for st in root.iter(ST + 'style')}
+
+    def length(v):
+        m_ = re.fullmatch(r'([\d.]+)(cm|mm|in|pt)', v or '')
+        return float(m_.group(1)) * CM[m_.group(2)] if m_ else None
+
+    def prop(name, kind, attr):
+        st = styles.get(name)
+        pr = st.find(ST + kind) if st is not None else None
+        return pr.get(attr) if pr is not None else None
+
+    def cell_width(cell):
+        """Ширина содержимого ячейки: сумма ширин её столбцов минус внутренние поля; None - если не определить."""
+        tbl = next(a for a in cell.iterancestors() if a.tag == T + 'table')
+        cols = []
+        for c in tbl.iter(T + 'table-column'):
+            if next(a for a in c.iterancestors() if a.tag == T + 'table') is tbl:
+                w = length(prop(c.get(T + 'style-name'), 'table-column-properties', ST + 'column-width'))
+                cols += [w] * int(c.get(T + 'number-columns-repeated') or 1)
+        idx = 0
+        for c in cell.getparent():
+            if c is cell:
+                break
+            if c.tag in (T + 'table-cell', T + 'covered-table-cell'):
+                idx += int(c.get(T + 'number-columns-repeated') or 1)
+        span = cols[idx:idx + int(cell.get(T + 'number-columns-spanned') or 1)]
+        if not span or None in span:
+            return None
+        name = cell.get(T + 'style-name')
+        pad = [length(prop(name, 'table-cell-properties', FO + k)) for k in ('padding-left', 'padding-right')]
+        if None in pad:
+            pad = [length(prop(name, 'table-cell-properties', FO + 'padding')) or 0.0] * 2
+        return sum(span) - sum(pad)
+
     errs, warns = [], []
-    measured = 0
+    total = measured = 0
     for fr in root.iter(D + 'frame'):
         if fr.find(D + 'object') is None:
             continue
-        m = re.fullmatch(r'([\d.]+)(cm|mm|in|pt)', fr.get(S + 'width') or '')
-        if not m:
+        total += 1
+        wcm = length(fr.get(S + 'width'))
+        if wcm is None:
             errs.append(f'объект формулы без распознанной ширины в ODT: «{fr.get(S + "width")}» - ширина не проверена')
             continue
         measured += 1
-        wcm = float(m.group(1)) * CM[m.group(2)]
         cell = next((a for a in fr.iterancestors() if a.tag == T + 'table-cell'), None)
         if cell is None:
             limit, where = TEXT_CM, 'формула в тексте'
         else:
+            tbl = next(a for a in cell.iterancestors() if a.tag == T + 'table')
             nxt = cell.getnext()
             num = ''.join(nxt.itertext()).strip() if nxt is not None else None
-            if cell.getprevious() is not None or num is None or not re.fullmatch(r'(\(\d+\))?', num):
-                continue                                  # ячейка обычной таблицы
-            tbl = next(a for a in cell.iterancestors() if a.tag == T + 'table')
+            formula_cell = cell.getprevious() is None and num is not None and re.fullmatch(r'(\(\d+\))?', num)
             last = ''.join(list(tbl.iter(T + 'table-cell'))[-1].itertext()).strip()
-            limit, where = CELL_CM, f'формула {last or "без номера"}'
+            where = f'формула {last or "без номера"}' if formula_cell else f'формула в таблице {tbl.get(T + "name")}'
+            avail = cell_width(cell)
+            if avail is None:
+                errs.append(f'{where}: ширина ячейки в ODT не определена - формула ({wcm:.2f} см) не проверена')
+                continue
+            if wcm > avail:
+                errs.append(f'{where}: ширина {wcm:.2f} см больше ячейки {avail:.2f} см (столбцы минус поля) - '
+                            f'обрезается')
+                continue
+            if not formula_cell:
+                continue                                  # ячейка обычной таблицы: только ширина ячейки
+            limit = CELL_CM
         if wcm > limit:
             errs.append(f'{where}: ширина {wcm:.2f} см больше {limit:.2f} см - обрезается, разбить на строки')
         elif wcm > limit - 0.6:
             warns.append(f'{where}: ширина {wcm:.2f} см при пределе {limit:.2f} см - впритык')
     if not measured:
         errs.append('в ODT-рендере не измерено ни одной формулы - ширина не проверена')
+    if expected is not None and total != expected:
+        errs.append(f'объектов формул в ODT-рендере {total}, формул Word в документе {expected} - перенесены не все')
     return errs, warns
 
 
@@ -514,7 +568,8 @@ def check(path, draft, noai=False, need_render=False):
         if seq != list(range(1, want[key] + 1)):
             errs.append(f'нумерация {name}: {seq[:3]}…{seq[-3:]} ({len(seq)} шт.), ожидались 1-{want[key]} подряд')
     npic, perr = pictures(path)
-    errs += perr + matrix_delims(path) + body_kinds(path) + p3_pictures(path) + p3_quotes(path)
+    errs += (perr + matrix_delims(path) + body_kinds(path) + p3_pictures(path) + p3_quotes(path) + caption_order(path)
+             + p3_table_grid(path))
     ntab = sum(l.startswith('[ТАБЛИЦА:') for l in lines) - 1          # без таблицы титульного листа
     if npic != len(caps['Fig']):
         errs.append(f'рисунков {npic}, подписей рисунков {len(caps["Fig"])}')
@@ -545,7 +600,7 @@ def check(path, draft, noai=False, need_render=False):
             what = f'{"рисунок" if kind == "Fig" else "таблицу"} {n}'
             if first is None:
                 errs.append(f'нет ссылки в тексте на {what}')
-            elif first > obj:
+            elif first >= obj:                  # ссылка в самом абзаце с картинкой - уже не до объекта
                 fixed = (kind, n) in a3
                 (errs if obj > i3 or fixed else warns).append(
                     f'первая ссылка на {what} - после самого объекта' + (
@@ -626,7 +681,7 @@ def check(path, draft, noai=False, need_render=False):
         if not os.path.exists(odt) or os.path.getmtime(odt) < os.path.getmtime(path):
             miss.append(f'нет свежего ODT-рендера {os.path.relpath(odt, ROOT)}: ширина формул не проверена')
         else:
-            e2, w2 = formula_widths(odt)
+            e2, w2 = formula_widths(odt, len(math_elements(path)))
             errs += e2
             warns += w2
     info = (f'{os.path.relpath(path, ROOT)}: рисунков {len(caps["Fig"])}, таблиц {len(caps["Tab"])}, формул {len(eqs)}, '
@@ -635,11 +690,13 @@ def check(path, draft, noai=False, need_render=False):
 
 
 def pictures(path):
-    """Рисунки: абзацы стиля Picture, в которых есть картинка: связь вида image на файл внутри docx, тип содержимого
-    файла - image/*, сам файл - PNG или JPEG: Pillow проверяет его (verify; у PNG - структура и контрольные суммы
-    блоков) и загружает пиксели. Картинки вне абзацев рисунков (в любом месте тела документа) - те же требования."""
+    """Рисунки: абзацы стиля Picture, в каждом ровно одна картинка (a:blip или v:imagedata): связь вида image на файл
+    внутри docx, тип содержимого файла - image/*, сам файл - PNG или JPEG, который Pillow открывает (verify) и
+    загружает; у PNG, кроме того, CRC каждого блока верна, IEND - последний блок, после него ничего нет. Картинки вне
+    абзацев рисунков (в любом месте тела документа) - те же требования к файлу."""
     import io
     import zipfile
+    import zlib
     from PIL import Image
     from lxml import etree
     W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
@@ -655,6 +712,21 @@ def pictures(path):
     types = etree.fromstring(z.read('[Content_Types].xml'))
     over = {o.get('PartName').lstrip('/'): o.get('ContentType') for o in types.iter(CT + 'Override')}
     dflt = {d.get('Extension').lower(): d.get('ContentType') for d in types.iter(CT + 'Default')}
+
+    def png_ok(data):
+        """PNG по спецификации: подпись, блоки «длина, тип, данные, CRC» с верной CRC, IEND - последний."""
+        if data[:8] != b'\x89PNG\r\n\x1a\n':
+            return False
+        k = 8
+        while k + 12 <= len(data):
+            n = int.from_bytes(data[k:k + 4], 'big')
+            end = k + 12 + n
+            if end > len(data) or zlib.crc32(data[k + 4:k + 8 + n]) != int.from_bytes(data[k + 8 + n:end], 'big'):
+                return False
+            if data[k + 4:k + 8] == b'IEND':
+                return end == len(data)
+            k = end
+        return False
 
     def image_ok(rid, _cache={}):
         if rid in _cache:
@@ -675,23 +747,23 @@ def pictures(path):
             return False
         data = z.read(f)
         try:
-            with Image.open(io.BytesIO(data)) as im:          # структура и контрольные суммы (PNG - CRC блоков)
+            with Image.open(io.BytesIO(data)) as im:          # структура (у PNG - и CRC блоков, которые читает verify)
                 fmt = im.format
                 im.verify()
             with Image.open(io.BytesIO(data)) as im:          # после verify() файл открывается заново: пиксели
                 im.load()
         except (OSError, ValueError, SyntaxError, EOFError):
             return False
-        return fmt in ('PNG', 'JPEG')
+        return fmt == 'JPEG' or (fmt == 'PNG' and png_ok(data))
     good, errs = 0, []
     for k, p in enumerate(x for x in doc.iter(W + 'p')
                           if (x.find(f'{W}pPr/{W}pStyle') is not None
                               and x.find(f'{W}pPr/{W}pStyle').get(W + 'val') == 'Picture')):
         ids = [b.get(RN + 'embed') for b in p.iter(A + 'blip')] + [v.get(RN + 'id') for v in p.iter(V + 'imagedata')]
-        if ids and all(image_ok(i) for i in ids):
+        if len(ids) == 1 and image_ok(ids[0]):          # ровно одна картинка в абзаце рисунка
             good += 1
         else:
-            errs.append(f'абзац рисунка № {k + 1}: нет целой картинки PNG или JPEG со связью вида image '
+            errs.append(f'абзац рисунка № {k + 1}: не ровно одна целая картинка PNG или JPEG со связью вида image '
                         f'({ids or "связей нет"})')
     # картинки вне абзацев рисунков (в любом абзаце и таблице тела документа) - те же требования
     body = doc.find(W + 'body')
@@ -724,8 +796,9 @@ def p3_pictures(path):
     if len(files) != n or len(pics) < n:
         return [f'рисунков пункта 3: файлов в figures/ {len(files)}, абзацев рисунков {len(pics)}, нужно {n}']
     errs = []
-    for k, (p, f) in enumerate(zip(pics[-n:], files), 1):
-        ids = [b.get(RN + 'embed') for b in p.iter(A + 'blip')]
+    V = '{urn:schemas-microsoft-com:vml}'
+    for k, (p, f) in enumerate(zip(pics[-n:], files), 1):         # обе формы картинки: a:blip и v:imagedata
+        ids = [b.get(RN + 'embed') for b in p.iter(A + 'blip')] + [v.get(RN + 'id') for v in p.iter(V + 'imagedata')]
         t = rels.get(ids[0], '') if len(ids) == 1 else ''
         part = t.lstrip('/') if t.startswith('/') else 'word/' + t
         if len(ids) != 1 or part not in z.namelist() or z.read(part) != open(f, 'rb').read():
@@ -756,16 +829,79 @@ def p3_quotes(path):
     return errs if seen else ['не найден заголовок 1-го уровня «3 …»: кавычки пункта 3 не проверены']
 
 
+def caption_order(path):
+    """Подпись рисунка - следующий элемент тела документа после абзаца с картинкой; подпись таблицы - элемент тела
+    прямо перед таблицей. По XML: дамп не показывает пустые абзацы Spacer, и пустой абзац между объектом и подписью в
+    нём не виден. -> список ошибок."""
+    import zipfile
+    from lxml import etree
+    from dump_docx import q, style_of
+    els = list(etree.fromstring(zipfile.ZipFile(path).read('word/document.xml')).find(q('w:body')))
+    errs = []
+    for i, el in enumerate(els):
+        if el.tag == q('w:p') and style_of(el) == 'FigCaption':
+            prev = els[i - 1] if i else None
+            if prev is None or prev.tag != q('w:p') or style_of(prev) != 'Picture':
+                t = ''.join(x.text or '' for x in el.iter(q('w:t')))[:30]
+                errs.append(f'подпись «{t}» - не следующий элемент после абзаца с картинкой')
+        if el.tag == q('w:p') and style_of(el) == 'TabCaption':
+            nxt = els[i + 1] if i + 1 < len(els) else None
+            if nxt is None or nxt.tag != q('w:tbl'):
+                t = ''.join(x.text or '' for x in el.iter(q('w:t')))[:30]
+                errs.append(f'подпись «{t}» - не прямо над таблицей')
+    return errs
+
+
+def p3_table_grid(path):
+    """Таблицы пункта 3 (последние P3_COUNT['tab'] подписей таблиц, таблица - сразу под подписью): нет объединённых
+    ячеек (w:gridSpan, w:vMerge, w:hMerge) и пропусков сетки (w:gridBefore, w:gridAfter), в каждой строке столько
+    ячеек, сколько столбцов сетки. Дамп объединения не показывает. -> список ошибок."""
+    import zipfile
+    from lxml import etree
+    from dump_docx import q, style_of
+    els = list(etree.fromstring(zipfile.ZipFile(path).read('word/document.xml')).find(q('w:body')))
+    caps = [i for i, el in enumerate(els) if el.tag == q('w:p') and style_of(el) == 'TabCaption']
+    n = P3_COUNT['tab']
+    if len(caps) < n:
+        return [f'подписей таблиц {len(caps)}, а таблиц пункта 3 - {n}']
+    errs = []
+    for i in caps[-n:]:
+        name = ' '.join(''.join(x.text or '' for x in els[i].iter(q('w:t'))).split()[:2])     # «Таблица N»
+        tbl = els[i + 1] if i + 1 < len(els) else None
+        if tbl is None or tbl.tag != q('w:tbl'):
+            errs.append(f'{name}: под подписью нет таблицы - сетка не проверена')
+            continue
+        grid = len(tbl.findall(f"{q('w:tblGrid')}/{q('w:gridCol')}"))
+        for k, tr in enumerate(tbl.findall(q('w:tr')), 1):
+            tcs = tr.findall(q('w:tc'))
+            merged = sorted({t for tc in tcs for t in ('gridSpan', 'vMerge', 'hMerge')
+                             if tc.find(f"{q('w:tcPr')}/{q('w:' + t)}") is not None})
+            skips = [t for t in ('gridBefore', 'gridAfter') if tr.find(f"{q('w:trPr')}/{q('w:' + t)}") is not None]
+            if len(tcs) != grid or merged or skips:
+                errs.append(f'{name}: строка {k} - ячеек {len(tcs)} при {grid} столбцах сетки'
+                            + (f', объединение {merged}' if merged else '') + (f', пропуск сетки {skips}' if skips else ''))
+    return errs
+
+
 def body_kinds(path):
     """В теле документа - только абзацы, таблицы и параметры раздела: блок другого вида (w:sdt и т. п.) дамп не
-    показывает, и проверки его бы не увидели. -> список ошибок."""
+    показывает, и проверки его бы не увидели. Нигде в документе нет того, что дамп показывает не так, как видит
+    читатель: скрытого текста (w:vanish, w:specVanish), исправлений (w:ins, w:del, w:moveFrom, w:moveTo), надписей
+    (w:txbxContent), вложенных документов (w:altChunk), объектов OLE (w:object), элементов управления содержимым
+    (w:sdt). -> список ошибок."""
     import zipfile
     from collections import Counter
     from lxml import etree
     from dump_docx import q
     body = etree.fromstring(zipfile.ZipFile(path).read('word/document.xml')).find(q('w:body'))
     other = Counter(etree.QName(e).localname for e in body if e.tag not in (q('w:p'), q('w:tbl'), q('w:sectPr')))
-    return [f'в теле документа блоки, которых не видит дамп: {dict(other)}'] if other else []
+    errs = [f'в теле документа блоки, которых не видит дамп: {dict(other)}'] if other else []
+    special = Counter(etree.QName(e).localname for e in body.iter(*[q('w:' + t) for t in (
+        'vanish', 'specVanish', 'ins', 'del', 'moveFrom', 'moveTo', 'txbxContent', 'altChunk', 'object', 'sdt')]))
+    if special:
+        errs.append(f'в документе скрытый текст, исправления или вложения, которые дамп показывает не так, как видит '
+                    f'читатель: {dict(special)}')
+    return errs
 
 
 def matrix_delims(path):
