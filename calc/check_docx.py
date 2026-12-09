@@ -4,7 +4,9 @@
 python calc/check_docx.py [чистовик.docx] [--draft черновик.docx]
 Проверяет: сквозную нумерацию рисунков, таблиц, формул (без пропусков и повторов); ссылки в тексте на каждый рисунок и
 таблицу; ключевые числа пункта 3 = calc/results.json; нет пометок «[уч.» в чистовике (и они есть в черновике); нет
-десятичной точки в числах; в PDF-рендере нет «¿» (ошибка формулы); содержание - строки на все заголовки.
+десятичной точки в числах; в PDF-рендере нет «¿» (ошибка формулы); содержание - строки на все заголовки;
+в пункте 3 нет длинного и короткого тире (правило дефиса, CLAUDE.md); по ODT-рендеру ни одна формула не шире ячейки или
+полосы набора (LibreOffice обрезает такие формулы, в PDF это не видно по тексту).
 Код возврата: 0 - ошибок нет, 1 - есть ошибки.
 """
 import json
@@ -25,12 +27,53 @@ def c(x, n):
     return f'{x:.{n}f}'.replace('.', ',').replace('-', '')
 
 
+CM = {'cm': 1.0, 'mm': 0.1, 'in': 2.54, 'pt': 2.54 / 72}
+CELL_CM, TEXT_CM = 8555 / 566.93, 9355 / 566.93     # ячейка формулы и полоса набора (twip -> см)
+
+
+def formula_widths(odt):
+    """Ширина формул по раскладке LibreOffice: размер объекта формулы (svg:width) в ODT-рендере. Формула в формульной
+    таблице шире ячейки или формула в тексте шире полосы набора -> ошибка (LibreOffice обрезает её, Word переносит или
+    выводит за поле); запас меньше 0,6 см -> предупреждение."""
+    import zipfile
+    from lxml import etree
+    D = '{urn:oasis:names:tc:opendocument:xmlns:drawing:1.0}'
+    S = '{urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0}'
+    T = '{urn:oasis:names:tc:opendocument:xmlns:table:1.0}'
+    root = etree.fromstring(zipfile.ZipFile(odt).read('content.xml'))
+    errs, warns = [], []
+    for fr in root.iter(D + 'frame'):
+        if fr.find(D + 'object') is None:
+            continue
+        m = re.fullmatch(r'([\d.]+)(cm|mm|in|pt)', fr.get(S + 'width') or '')
+        if not m:
+            continue
+        wcm = float(m.group(1)) * CM[m.group(2)]
+        cell = next((a for a in fr.iterancestors() if a.tag == T + 'table-cell'), None)
+        if cell is None:
+            limit, where = TEXT_CM, 'формула в тексте'
+        else:
+            nxt = cell.getnext()
+            num = ''.join(nxt.itertext()).strip() if nxt is not None else None
+            if cell.getprevious() is not None or num is None or not re.fullmatch(r'(\(\d+\))?', num):
+                continue                                  # ячейка обычной таблицы
+            tbl = next(a for a in cell.iterancestors() if a.tag == T + 'table')
+            last = ''.join(list(tbl.iter(T + 'table-cell'))[-1].itertext()).strip()
+            limit, where = CELL_CM, f'формула {last or "без номера"}'
+        if wcm > limit:
+            errs.append(f'{where}: ширина {wcm:.2f} см больше {limit:.2f} см - обрезается, разбить на строки')
+        elif wcm > limit - 0.6:
+            warns.append(f'{where}: ширина {wcm:.2f} см при пределе {limit:.2f} см - впритык')
+    return errs, warns
+
+
 def check(path, draft):
     errs, warns = [], []
     lines = dump(path)
     text = '\n'.join(lines)
-    caps_fig = [int(m) for m in re.findall(r'^<FigCaption> Рисунок (\d+) —', text, re.M)]
-    caps_tab = [int(m) for m in re.findall(r'^<TabCaption> Таблица (\d+) —', text, re.M)]
+    # подписи: у автора - длинное тире, в пункте 3 - дефис (правило дефиса)
+    caps_fig = [int(m) for m in re.findall(r'^<FigCaption> Рисунок (\d+) [-\N{EM DASH}]', text, re.M)]
+    caps_tab = [int(m) for m in re.findall(r'^<TabCaption> Таблица (\d+) [-\N{EM DASH}]', text, re.M)]
     eqs = [int(m) for m in re.findall(r'\((\d+)\)\s*$', '\n'.join(l for l in lines if l.startswith('    ФОРМУЛА:')),
                                       re.M)]
     for name, seq in (('рисунков', caps_fig), ('таблиц', caps_tab), ('формул', eqs)):
@@ -40,7 +83,7 @@ def check(path, draft):
     i3 = next(i for i, l in enumerate(lines) if l.startswith('<1> 3 '))
     pos = {}
     for i, l in enumerate(lines):
-        m = re.match(r'^<(Fig|Tab)Caption> (?:Рисунок|Таблица) (\d+) —', l)
+        m = re.match(r'^<(Fig|Tab)Caption> (?:Рисунок|Таблица) (\d+) [-\N{EM DASH}]', l)
         if m:
             pos[(m.group(1), int(m.group(2)))] = i
     for kind, word, seq in (('Fig', 'рисун', caps_fig), ('Tab', 'таблиц', caps_tab)):
@@ -48,7 +91,7 @@ def check(path, draft):
             if not re.search(rf'{word}\w*\s+{n}\b', body, re.I):
                 msg = f'нет ссылки в тексте на {"рисунок" if kind == "Fig" else "таблицу"} {n}'
                 (errs if pos[(kind, n)] > i3 else warns).append(msg + ('' if pos[(kind, n)] > i3 else
-                                                                      ' (пункты 1–2 автора — в аудит)'))
+                                                                      ' (пункты 1-2 автора - в аудит)'))
     # пункт 3: ключевые числа
     s3 = '\n'.join(lines[i3:])
     p3 = RES['p3']
@@ -77,9 +120,18 @@ def check(path, draft):
         errs.append(f'в черновике пометок [аудит …] {naudit}, правок аудита {len(build_docx.AUDIT_FIXES)}')
     if not draft and naudit:
         errs.append('в чистовике остались пометки [аудит …]')
+    clean = text.replace(' [аудит ', '\x01').split('\x01')
+    clean = clean[0] + ''.join(c.split(']', 1)[1] if ']' in c else c for c in clean[1:])
     for kind, fid, old, new in build_docx.AUDIT_FIXES:
-        if kind == 'replace' and new not in text.replace(f' [аудит {fid}]', ''):
-            errs.append(f'правка аудита {fid} не видна в документе: «{new[:60]}»')
+        if kind in ('replace', 'append', 'before', 'before_pic') and new.strip() not in clean:
+            errs.append(f'правка аудита {fid} не видна в документе: «{new.strip()[:60]}»')
+        if kind != 'split' and ('\N{EM DASH}' in new or '\N{EN DASH}' in new):
+            errs.append(f'правка аудита {fid}: в добавленном тексте тире вместо дефиса')
+    # правило дефиса: в пункте 3, заключении и списке источников нет длинного и короткого тире
+    for ch, name in (('\N{EM DASH}', 'длинное тире'), ('\N{EN DASH}', 'короткое тире')):
+        k = s3.find(ch)
+        if k >= 0:
+            errs.append(f'{name} в пункте 3 ({s3.count(ch)} раз), первое: …{s3[max(0, k - 30):k + 10]}…')
     # десятичная точка в числах пункта 3 (номера формул и разделов учебника вида 2.12, 5.1 допускаются)
     for m in re.finditer(r'\d\.\d{3,}', s3):
         errs.append(f'десятичная точка: …{s3[max(0, m.start() - 20):m.end() + 10]}…')
@@ -101,6 +153,14 @@ def check(path, draft):
             warns.append('PDF-рендер старше документа')
     else:
         warns.append(f'нет рендера {os.path.relpath(pdf, ROOT)}')
+    if not draft:
+        odt = os.path.splitext(pdf)[0] + '.odt'
+        if not os.path.exists(odt) or os.path.getmtime(odt) < os.path.getmtime(path):
+            warns.append(f'нет свежего ODT-рендера {os.path.relpath(odt, ROOT)}: ширина формул не проверена')
+        else:
+            e2, w2 = formula_widths(odt)
+            errs += e2
+            warns += w2
     info = (f'{os.path.relpath(path, ROOT)}: рисунков {len(caps_fig)}, таблиц {len(caps_tab)}, формул {len(eqs)}, '
             f'пометок в п. 3: {nmarks}')
     return errs, warns, info

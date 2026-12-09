@@ -96,6 +96,8 @@ def main():
         'R1': R1, 'R2': R2, 'R3': R3, 'T1': T1, 'T2': T2, 'M': M, 'detM': det(M),
         'matrix': {'f_prime': -N_[3] / C, 'SF_prime': -A * N_[3] / C, 'SH_prime': (1 - A) * N_[3] / C,
                    'f': N_[0] / C, 'SF': Dd * N_[0] / C, 'SH': (Dd - 1) * N_[0] / C},
+        # узловые точки (с. 18): угловое увеличение 1 при z = f', z' = f; в воздухе совпадают с главными
+        'nodal': {'SN': SF + f_, 'SN_prime': SFp + (-f_rev)},
     }
     res['p1'] = p1
 
@@ -144,13 +146,19 @@ def main():
     D_out = beta_op2 * D_SV
     Qs_noR1 = mul(R3, T2, R2, T1)                     # для пояснения: Q12, Q22 у M и у R3T2R2T1 совпадают
 
+    # Лучевая ветвь - независимо от матричной: АД - по первому лучу (таблица 8). Расчётный способ, случай «А» (с. 45):
+    # АД перед всеми элементами - входной зрачок совпадает с ней (S_P = S_АД, D = D_АД)
+    ad_ray = min(check1, key=lambda c: c['alpha_max'])['i']
+    if ad_ray != 1:
+        raise SystemExit('лучевая ветвь написана для случая «А» (АД - оправа 1-й поверхности)')
+    S_P_ray, D_in_ray = 0.0, D_SV
     # Второй параксиальный луч (с. 24-25, (3.14); с. 45, случай «А»): H1 = 0 (центр АД = вершина 1-й пов.),
     # β1 = -y1/S1 - главный луч из точки B предмета (знак - § 1.3, с. 7)
     b1 = -Y1 / S1
     sec = trace(0.0, b1)
     Spp = sec['h_last'] / sec['a_last']               # β' = H / S'_P'  (с. 25)
     beta_op = N_[0] * b1 / (N_[3] * sec['a_last'])    # Лагранж-Гельмгольц (2.8) для плоскостей зрачков
-    D_out2 = beta_op * D_in
+    D_out2 = beta_op * D_in_ray
     y_img = sec['h_last'] - sec['a_last'] * Sp        # высота главного луча в плоскости изображения (контроль с п. 2)
 
     # Апертурные углы (с. 36, 40): 2 tg σA = |D / (S_P - S1)|, 2 tg σ'A = |D' / (S' - S'_P')|; γ0 tg σA = tg σ'A
@@ -159,22 +167,40 @@ def main():
     gamma0 = 1.0 / beta                               # (2.12) в воздухе: γ0 β0 = -f/f' = 1
 
     # Справка (вне задания): лучи из внеосевой точки B через края АД - высоты на поверхностях (виньетирование, § 5.4)
+    def ray_B(yad):
+        """Луч из точки B через точку АД на высоте yad: высоты на трёх поверхностях (без учёта отсечения)."""
+        return [row['h'] for row in trace(yad, -(yad - Y1) / (0.0 - S1))['rows']]   # α = -dy/dx (с. 7)
+
     vign = []
     for edge in (D_SV / 2, -D_SV / 2):
-        a0 = -(edge - Y1) / (0.0 - S1)                # α = -dy/dx (геометрическое правило знаков)
-        rv = trace(edge, a0)
-        vign.append({'edge': edge, 'alpha1': a0, 'h': [row['h'] for row in rv['rows']],
-                     'clipped_by': [k + 1 for k, row in enumerate(rv['rows']) if abs(row['h']) > D_SV / 2 + 1e-12]})
+        hs = ray_B(edge)
+        out = [k + 1 for k, hv in enumerate(hs) if abs(hv) > D_SV / 2 + 1e-12]
+        # луч задерживается первой оправой, за которую выходит; дальше его нет
+        vign.append({'edge': edge, 'h': hs, 'stopped_by': out[0] if out else None})
+    # граница: ниже какой высоты на АД лучи из B задерживает оправа k (|h_k| = D/2), бисекция
+    limits = {}
+    for k in (2, 3):
+        lo, hi = -D_SV / 2, 0.0
+        if abs(ray_B(lo)[k - 1]) <= D_SV / 2:
+            limits[k] = None
+            continue
+        for _ in range(100):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if abs(ray_B(mid)[k - 1]) > D_SV / 2 else (lo, mid)
+        limits[k] = hi
+    y_ex = -3.2                                       # пример: проходит 2-ю оправу, задерживается 3-й
+    vign_info = {'edges': vign, 'limits': limits, 'example': {'y_AD': y_ex, 'h': ray_B(y_ex)}}
 
     res['p3'] = {
-        'vignetting_B': vign,
+        'vignetting_B': vign_info,
         'R': Rdist, 'diaphragms': diaph, 'ad_index': ad_i, 'S_AD': S_AD, 'D_AD': D_SV,
         'check_first_ray': check1,
         'entrance': {'Ls': Lsd, 'P': P, 'S_P': S_P, 'beta_op1': beta_op1, 'D': D_in},
         'exit': {'Qs': Qs, 'Qs_noR1': Qs_noR1, 'P_prime': Pp, 'S_P_prime': Pp, 'M_zr': Mzr, 'det_M_zr': det(Mzr),
                  'beta_op2': beta_op2, 'inv_Q22': 1.0 / Qs[1][1], 'D_prime': D_out,
                  'from_first_surface': D_[0] + D_[1] + Pp, 'beta_op': beta_op1 * beta_op2},
-        'second_ray': {'beta1': b1, 'ray': sec, 'S_P_prime': Spp, 'beta_op': beta_op, 'D_prime': D_out2,
+        'second_ray': {'ad_index': ad_ray, 'S_AD': 0.0, 'D_AD': D_SV, 'S_P': S_P_ray, 'D': D_in_ray,
+                       'beta1': b1, 'ray': sec, 'S_P_prime': Spp, 'beta_op': beta_op, 'D_prime': D_out2,
                        'y_image': y_img},
         'angles': {'tg_sigma_A': tgA, 'sigma_A_deg': math.degrees(math.atan(tgA)),
                    'tg_sigma_A_prime': tgAp, 'sigma_A_prime_deg': math.degrees(math.atan(tgAp)),
@@ -196,6 +222,8 @@ def main():
         'p3_check1': max(abs(c['alpha_max'] - d['alpha_max']) for c, d in zip(check1, diaph)),
         'p3_angles': abs(abs(gamma0) * tgA - tgAp),
         'p3_noR1_same': abs(Qs_noR1[0][1] - M[0][1]) + abs(Qs_noR1[1][1] - M[1][1]),
+        'p3_ad_same': float(ad_ray != ad_i), 'p3_S_P': abs(S_P_ray - S_P), 'p3_D': abs(D_in_ray - D_in),
+        'p1_nodal': abs(p1['nodal']['SN'] - p1['ray']['SH']) + abs(p1['nodal']['SN_prime'] - p1['ray']['SH_prime']),
     }
     res['checks'] = checks
     bad = {k: v for k, v in checks.items() if v > 1e-9}

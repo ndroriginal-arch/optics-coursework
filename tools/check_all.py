@@ -8,7 +8,8 @@ python tools/check_all.py [--no-git]
 3. calc/audit_p12.py: числа пунктов 1-2 базы автора = расчёт.
 4. Документ свежий: чистовик и черновик новее results.json, базы автора, рисунков и скриптов сборки.
 5. calc/check_docx.py: нумерация, ссылки, числа пункта 3, пометки, рендер.
-6. (без --no-git) tools/sync_base.py --check: нет новых коммитов автора в origin/main.
+6. Правило дефиса (CLAUDE.md): в своих скриптах и документах нет длинного и короткого тире (U+2014, U+2013).
+7. (без --no-git) tools/sync_base.py --check: нет новых коммитов автора в origin/main.
 Код возврата: 0 - всё в порядке, 1 - есть ошибки.
 """
 import glob
@@ -23,6 +24,8 @@ PY = sys.executable
 ENV = dict(os.environ, PYTHONUTF8='1')
 FINAL = os.path.join(ROOT, 'Никитин_Д.Р._КР_вариант10_испр.docx')
 DRAFT = os.path.join(ROOT, 'output', 'КР_черновик_с_пометками.docx')
+OWN = ['calc/*.py', 'tools/*.py', 'docs/*.md', 'CLAUDE.md', 'AGENTS.md', '.claude/rules/*.md', 'ai-clone/**/*.md',
+       'review/review_*.md', 'review/inputs/*.md', 'retrospectives/*.md']
 DEPS = ['calc/results.json', 'source/КР_база_автора.docx', 'calc/build_docx.py', 'calc/omml.py', 'figures/*.png']
 
 
@@ -70,7 +73,16 @@ def main():
     step('документ: нумерация, ссылки, числа, пометки, рендер', code == 0, out.splitlines()[-1] if out else '')
     if code:
         print('\n'.join('     ' + l for l in out.splitlines() if 'ОШИБКА' in l))
-    # 6
+    # 6 - свои файлы; README (автор), ответы рецензентов, промпты прошлых кругов и дампы документа не проверяются
+    own = [p for g in OWN for p in glob.glob(os.path.join(ROOT, g), recursive=True)]
+    dash = []
+    for p in own:
+        s = open(p, encoding='utf-8', errors='replace').read()
+        k = s.count('\N{EM DASH}') + s.count('\N{EN DASH}')
+        if k:
+            dash.append(f'{os.path.relpath(p, ROOT)} ({k})')
+    step('правило дефиса: нет тире в своих файлах', not dash, ', '.join(dash))
+    # 7
     if '--no-git' not in sys.argv:
         code, out = run(['tools/sync_base.py', '--check'])
         step('нет новых коммитов автора в origin/main', code == 0, out.splitlines()[-1] if out else '')

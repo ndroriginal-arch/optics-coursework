@@ -135,7 +135,7 @@ def fig07():
         line(ax, xs[2] + 0.12, s * hm, 10.45, s * hm, lw=0.5)
     hdim(ax, xA, xs[0], -1.85, r'$R=-S_1$', dy=0.06)
     line(ax, xA, -0.1, xA, -1.95, lw=0.6)
-    ax.text(5.6, -2.95, r'ОП$_{(i)}$ — плоскость $i$-й оправы;  $\times$ — луч срезан оправой 1', fontsize=11,
+    ax.text(5.6, -2.95, r'ОП$_{(i)}$ - плоскость $i$-й оправы;  $\times$ - луч срезан оправой 1', fontsize=11,
             ha='center')
     ax.set_xlim(-0.8, 12.6)
     ax.set_ylim(-3.2, 2.0)
@@ -150,13 +150,13 @@ def fig08():
     xP, xPp = X_S[0], X_S[2] + ex['S_P_prime']
     ax.plot([-6.6, 10.6], [0, 0], **AXIS)
     draw_doublet(ax)
-    mount(ax, X_S[0] + sag(0, h), h, ext=1.0, lw=2.6, tick=0)
+    mount(ax, X_S[0], h, ext=1.0, lw=2.6, tick=0)
     mount(ax, xPp, hp, ext=1.0, lw=1.5, dashed=True, tick=0.3)
     for xv, lab in ((X_S[0], r'ОП$_1$'), (X_S[2], r'ОП$_2$')):
         line(ax, xv, -7.9, xv, 5.3, lw=0.7)
         ax.text(xv, 5.45, lab, ha='center', va='bottom', fontsize=13)
     ax.text(-0.9, 6.5, 'АД = вх. зрачок', ha='right', va='center', fontsize=12)
-    line(ax, -0.85, 6.4, X_S[0] + sag(0, h), h + 0.95)
+    line(ax, -0.85, 6.4, X_S[0], h + 0.95)
     ax.text(xPp + 1.0, 6.5, 'вых. зрачок', ha='left', va='center', fontsize=12)
     line(ax, xPp + 0.95, 6.4, xPp, hp + 0.95)
     for xv in (xP, xPp):
@@ -167,7 +167,7 @@ def fig08():
         ax.text(xx, yy, rf'$n_{nn}$', ha='center', fontsize=13)
     vdim(ax, -2.6, -h, h, r'$D=D_{АД}$', -2.75, 0.55, ha='right')
     for s in (1, -1):
-        line(ax, -2.75, s * h, X_S[0] + sag(0, h) - 0.1, s * h)
+        line(ax, -2.75, s * h, X_S[0] - 0.1, s * h)
     vdim(ax, 7.3, -hp, hp, rf'$D{PR}$', 7.45, 0.55)
     for s in (1, -1):
         line(ax, xPp + 0.2, s * hp, 7.45, s * hp, ls=(0, (3, 2)))
@@ -193,7 +193,7 @@ def fig09():
     xPp = X_S[2] + sec['S_P_prime']
     ax.plot([-7.8, 11.2], [0, 0], **AXIS)
     draw_doublet(ax)
-    mount(ax, X_S[0] + sag(0, D_SV / 2), D_SV / 2, ext=0.8, lw=2.4, tick=0)
+    mount(ax, X_S[0], D_SV / 2, ext=0.8, lw=2.4, tick=0)
     xl, xr = -7.3, 10.8
     pts = [(xl, Hs[0] - b1 * (xl - X_S[0]))] + [(X_S[k], Hs[k]) for k in range(3)] + [(xr, Hs[2] - b3 * (xr - X_S[2]))]
     ax.plot([p[0] for p in pts], [p[1] for p in pts], 'k', lw=LW_RAY + 0.2)
@@ -240,7 +240,8 @@ def fig10():
     S1, y1 = inp['S1'], inp['y1']
     n = inp['n']
     ky = 2.0
-    ax.plot([S1 - 4, Sp + 6], [0, 0], **AXIS)
+    XI = X_S[2] + Sp                                  # плоскость изображения: S' - от последней поверхности
+    ax.plot([S1 - 4, XI + 6], [0, 0], **AXIS)
 
     def ray(yobj, hP, lw=LW_RAY):
         a = -(hP - yobj) / (0 - S1)
@@ -252,7 +253,7 @@ def fig10():
             xs.append(X_S[k]); ys.append(h)
             if k < 2:
                 h -= a * inp['d'][k]
-        xs.append(Sp); ys.append(h - a * (Sp - X_S[2]))
+        xs.append(XI); ys.append(h - a * (XI - X_S[2]))
         ax.plot(xs, [v * ky for v in ys], 'k', lw=lw)
         return xs, ys
 
@@ -267,26 +268,27 @@ def fig10():
     mount(ax, X_S[0], h * ky, ext=3.2, lw=2.0, tick=0)
     ax.annotate('', xy=(S1, y1 * ky), xytext=(S1, 0), arrowprops=dict(arrowstyle='-|>', color='k', lw=1.4,
                                                                       mutation_scale=14, shrinkA=0, shrinkB=0))
-    ax.annotate('', xy=(Sp, yp * ky), xytext=(Sp, 0), arrowprops=dict(arrowstyle='-|>', color='k', lw=1.4,
+    ax.annotate('', xy=(XI, yp * ky), xytext=(XI, 0), arrowprops=dict(arrowstyle='-|>', color='k', lw=1.4,
                                                                       mutation_scale=14, shrinkA=0, shrinkB=0))
     ax.text(S1 - 1.2, -2.8, r'$A$', ha='right', fontsize=14)
     ax.text(S1 - 1.2, y1 * ky, r'$B$', ha='right', va='center', fontsize=14)
-    ax.text(Sp + 1.3, 1.6, rf'$A{PR}$', ha='left', fontsize=14)
-    ax.text(Sp + 1.3, yp * ky, rf'$B{PR}$', ha='left', va='center', fontsize=14)
-    ax.text(-12, 22.5, 'АД = вх. зрачок;\nвых. зрачок — рис. 8, 9', ha='center', va='bottom', fontsize=11)
+    ax.text(XI + 1.3, 1.6, rf'$A{PR}$', ha='left', fontsize=14)
+    ax.text(XI + 1.3, yp * ky, rf'$B{PR}$', ha='left', va='center', fontsize=14)
+    ax.text(-12, 22.5, 'АД = вх. зрачок;\nвых. зрачок - рис. 8, 9', ha='center', va='bottom', fontsize=11)
     line(ax, -9, 22.0, X_S[0], h * ky + 3.2)
     xg = 45.0
-    yg = (cy[-2] - (cy[-2] - cy[-1]) * (xg - X_S[2]) / (Sp - X_S[2])) * ky
+    yg = (cy[-2] - (cy[-2] - cy[-1]) * (xg - X_S[2]) / (XI - X_S[2])) * ky
     ax.text(52, 6.0, 'главный луч', fontsize=11, ha='left')
     line(ax, 54, 5.6, xg, yg)
     ax.text(-33, -15.5, 'апертурные лучи', fontsize=11, ha='center')
     line(ax, -29, -13.2, -22.0, -h * ky * (-22.0 - S1) / (0 - S1))
     hdim(ax, S1, X_S[0], -45, r'$-S_1$', dy=0.8)
-    hdim(ax, X_S[2], Sp, -45, rf'$S{PR}$', dy=0.8)
-    for xv, y0 in ((S1, -1), (X_S[0], -h * ky - 3.2), (X_S[2], -h * ky), (Sp, yp * ky - 1)):
+    hdim(ax, X_S[2], XI, -45, rf'$S{PR}$', dy=0.8)
+    for xv, y0 in ((S1, -1), (X_S[0], -h * ky - 3.2), (X_S[2], -h * ky), (XI, yp * ky - 1)):
         line(ax, xv, y0, xv, -46)
-    ax.set_xlim(S1 - 7, Sp + 9)
+    ax.set_xlim(S1 - 7, XI + 9)
     ax.set_ylim(-48, 30)
+    ax.set_aspect(1)                                  # по вертикали ровно в ky = 2 раза крупнее
     return save(fig, 'fig10.png')
 
 
