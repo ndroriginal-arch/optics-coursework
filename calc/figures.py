@@ -95,9 +95,9 @@ def hdim(ax, x1, x2, y, text, dy=0.2, fs=13):
     ax.text((x1 + x2) / 2, y + dy, text, ha='center', va='bottom', fontsize=fs)
 
 
-def vdim(ax, x, y1, y2, text, tx, ty, ha='left', fs=13):
+def vdim(ax, x, y1, y2, text, tx, ty, ha='left', fs=13, ms=10):
     ax.annotate('', xy=(x, y2), xytext=(x, y1), arrowprops=dict(arrowstyle='<|-|>', color='k', lw=0.8,
-                                                                  shrinkA=0, shrinkB=0, mutation_scale=10))
+                                                                  shrinkA=0, shrinkB=0, mutation_scale=ms))
     ax.text(tx, ty, text, ha=ha, va='center', fontsize=fs)
 
 
@@ -186,7 +186,8 @@ def fig08():
     line(ax, xPp, -hp - 1.0, xPp, -7.45)
     ax.annotate('', xy=(X_S[2], -5.7), xytext=(X_S[0], -5.7),
                 arrowprops=dict(arrowstyle='-|>', color='k', lw=0.8, mutation_scale=10, shrinkA=0, shrinkB=0))
-    ax.text(2.0, -5.55, r'$\mathbf{Q}_s=\mathbf{M}$', ha='center', va='bottom', fontsize=13)
+    ax.text((xPp + X_S[2]) / 2, -5.55, r'$\mathbf{Q}_s=\mathbf{M}$', ha='center', va='bottom',
+            fontsize=13)                                         # правее выносной линии P': надпись не пересекается
     ax.text(X_S[0] - 0.3, -6.5, r'$\mathbf{L}_s=\mathbf{E}$', ha='right', va='center', fontsize=13)
     ax.set_xlim(-6.8, 10.8)
     ax.set_ylim(-8.0, 7.1)
@@ -208,8 +209,8 @@ def fig09():
     xl, xr = -7.3, 10.8
     pts = [(xl, Hs[0] - b1 * (xl - X_S[0]))] + [(X_S[k], Hs[k]) for k in range(3)] + [(xr, Hs[2] - b3 * (xr - X_S[2]))]
     ax.plot([p[0] for p in pts], [p[1] for p in pts], 'k', lw=LW_RAY + 0.2)
-    for (xa, ya), (xb, yb) in ((pts[0], pts[1]), (pts[3], pts[4])):
-        xm, ym = xa + 0.5 * (xb - xa), ya + 0.5 * (yb - ya)
+    for (xa, ya), (xb, yb), t in ((pts[0], pts[1], 0.3), (pts[3], pts[4], 0.5)):   # входящая стрелка - левее β1
+        xm, ym = xa + t * (xb - xa), ya + t * (yb - ya)
         ax.annotate('', xy=(xm + 0.02 * (xb - xa), ym + 0.02 * (yb - ya)), xytext=(xm, ym),
                     arrowprops=dict(arrowstyle='-|>', color='k', lw=0.8, mutation_scale=13))
     xe = xPp - 0.9
@@ -221,15 +222,20 @@ def fig09():
     ax.text(xPp - 0.1, 0.62, rf'$P{PR}$', ha='center', fontsize=14)
     r0 = 3.4
     ax.add_patch(Arc((X_S[0], 0), 2 * r0, 2 * r0, theta1=180 - math.degrees(math.atan(b1)), theta2=180, color='k', lw=0.8))
-    ax.text(X_S[0] - r0 - 0.2, 0.42, r'$\beta_1$', ha='right', fontsize=14)
+    ax.text(X_S[0] - r0 - 0.25, 0.08, r'$\beta_1$', ha='right', va='bottom', fontsize=14)   # внутри угла, под лучом
     r1 = 6.6
     ax.add_patch(Arc((xPp, 0), 2 * r1, 2 * r1, theta1=-math.degrees(math.atan(b3)), theta2=0, color='k', lw=0.8))
     ax.text(xPp + r1 + 0.2, -0.55, rf'$\beta{PR}_3$', ha='left', fontsize=14)
     # высоты H2, H3 (отрицательны: точки под осью)
-    vdim(ax, X_S[1] + 0.05, 0, Hs[1], '', 0, 0)
-    vdim(ax, X_S[2] + 0.1, 0, Hs[2], '', 0, 0)
+    # -H2 мала (0,34 мм): стрелки снаружи размера, иначе наконечники сливаются; -H3 - обычный размер с мелкими стрелками
+    xh = X_S[1] + 0.12
+    line(ax, xh, 0, xh, Hs[1], lw=0.6)
+    for y0, y1 in ((0.45, 0.0), (Hs[1] - 0.45, Hs[1])):
+        ax.annotate('', xy=(xh, y1), xytext=(xh, y0), arrowprops=dict(arrowstyle='-|>', color='k', lw=0.8,
+                                                                      shrinkA=0, shrinkB=0, mutation_scale=6))
+    vdim(ax, X_S[2] + 0.1, 0, Hs[2], '', 0, 0, ms=6)
     ax.text(X_S[1] - 1.45, -2.55, r'$-H_2$', ha='center', fontsize=12)
-    line(ax, X_S[1] - 1.05, -2.1, X_S[1] + 0.03, Hs[1] / 2 - 0.05)
+    line(ax, X_S[1] - 1.05, -2.1, xh - 0.02, Hs[1] - 0.45)
     ax.text(X_S[2] + 1.6, -2.4, r'$-H_3$', ha='center', fontsize=12)
     line(ax, X_S[2] + 1.35, -2.0, X_S[2] + 0.13, Hs[2] / 2)
     hdim(ax, X_S[2], xPp, -5.6, rf'$-S{PR}_{{P{PR}}}$', dy=0.12)
