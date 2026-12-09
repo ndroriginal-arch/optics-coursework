@@ -46,9 +46,10 @@ CM = {'cm': 1.0, 'mm': 0.1, 'in': 2.54, 'pt': 2.54 / 72}
 CELL_CM, TEXT_CM = 8555 / 566.93, 9355 / 566.93     # ячейка формулы и полоса набора (twip -> см)
 CAP = r'^<(Fig|Tab)Caption> (?:Рисунок|Таблица) (\d+) [-\N{EM DASH}]'
 # ссылка на рисунок или таблицу: слово «рисун…» или «таблиц…» с начала слова и номер целиком - один или последний в
-# перечне через «, » или « и » («рисунки 7, 8 и 9»); «5.1» и «4,5» (дробная запись, перечень без пробела) - не номера
+# перечне через «, » или « и » («рисунки 7, 8 и 9»); «5.1», «4,5» (дробная запись, перечень без пробела) и «5А» (номер
+# с буквой) - не номера
 REF_LIST = r'(?:\d+(?:,\s+|\s+и\s+))*'
-REF_WHOLE = r'(?!\d)(?![.,]\d)'
+REF_WHOLE = r'(?!\w)(?![.,]\d)'
 
 
 def sv(x, n):
@@ -355,11 +356,15 @@ def p3_expect():
     return formulas, {1: t7, 2: t8, 3: t9}, inline, (heads, captions)
 
 
-def formula_groups(lines):
-    """Формулы дампа: [(номер, текст)]; строки многострочной формулы (без номера) склеиваются со строкой номера."""
+def formula_groups(lines, orphans=None):
+    """Формулы дампа: [(номер, текст)]; строки многострочной формулы (без номера) склеиваются со строкой номера.
+    orphans - список для строк формульных таблиц, которые не вошли ни в одну нумерованную формулу (после строки с
+    номером до конца таблицы): [(номер предыдущей формулы или None, текст)]."""
     out, acc = [], []
-    for l in lines:
+    for l in list(lines) + ['']:
         if not l.startswith('    ФОРМУЛА:'):
+            if acc and orphans is not None:
+                orphans.append((out[-1][0] if out else None, ' '.join(acc)))
             acc = []
             continue
         m = re.match(r'^    ФОРМУЛА: (.*?)\s*(?:\((\d+)\))?\s*$', l)
@@ -532,7 +537,11 @@ def p3_numbers(lines, i3, plain=None, ends=None):
     errs = []
     E = base_last()
     formulas, tables, inline, (heads, captions) = p3_expect()
-    got = dict(formula_groups(lines[i3:]))
+    orphans = []
+    got = dict(formula_groups(lines[i3:], orphans))
+    for after, t in orphans:
+        errs.append(f'строки формульной таблицы без номера{f" после ({after})" if after else ""} не входят ни в одну '
+                    f'нумерованную формулу и не сверяются: «{t[:60]}»')
     sk = p3_skeletons()
     if len(sk) != len(formulas):
         errs.append(f'{os.path.relpath(SKELETON, ROOT)}: записей {len(sk)}, формул пункта 3 {len(formulas)}')
@@ -596,17 +605,19 @@ def p3_numbers(lines, i3, plain=None, ends=None):
             j = next((i for i, (a, b) in enumerate(zip(caps, want_c)) if a != b), min(len(caps), len(want_c)))
             errs.append(f'{head.strip()[4:]}: подпись № {j + 1} - «{caps[j] if j < len(caps) else "нет"}» вместо '
                         f'«{want_c[j] if j < len(want_c) else "нет"}»')
-    # обычный текст (вне формул и подписей): десятичных чисел нет - все величины записаны формулами и сверены выше
-    plain_text = '\n'.join(re.sub(r'«[^»]*»', ' ', l) for _, b in secs for l in b
+    # обычный текст (вне формул, подписей и пометок черновика «[уч. …]» - их содержание не сверяется): десятичных
+    # чисел нет - все величины записаны формулами и сверены выше
+    plain_text = '\n'.join(re.sub(r'«[^»]*»|\[уч\.[^\]]*\]', ' ', l) for _, b in secs for l in b
                             if not l.startswith(('<FigCaption>', '<TabCaption>')))
     for t in re.findall(r'\d+,\d+', plain_text):         # и «Ø7,2»: число, приклеенное к букве, тоже число
         errs.append(f'десятичное число {t} в обычном тексте пункта 3 или заключения (величина - только формулой)')
-    # десятичная точка в тексте: «7.9», «(7.2 мм)» - ошибка; ссылки «п. 3.2», «§ 5.2», «рис. 5.6» и номер формулы в
-    # скобках целиком «(5.1)» - нет
+    # десятичная точка в тексте: «7.9», «(7.2 мм)» - ошибка; ссылки «п. 3.2», «§ 5.2», «рис. 5.6» (сокращение - с
+    # начала слова: «мс. 7.25» - не ссылка) и номер формулы в скобках целиком «(5.1)» - нет. Формулы, подписи,
+    # заголовки и таблицы 7-9 сверены выше целиком; десятичная точка в формулах - ошибка там же
     for m in re.finditer(r'(?<![\d,])\d+(?:\.\d+)+(?!\d)(?!,\d)', plain_text):   # «7.25», «5.2.1» - целиком
-        before = plain_text[max(0, m.start() - 12):m.start()]
+        before = plain_text[max(0, m.start() - 30):m.start()]
         after = plain_text[m.end():m.end() + 1]
-        ref = re.search(r'(?:п\.|пп\.|§|с\.|рис\.|табл\.|разд\.|гл\.|формул\w*)\s*$', before)
+        ref = re.search(r'(?:§|(?<!\w)(?:пп?|с|рис|табл|разд|гл)\.|(?<!\w)формул\w*)\s*$', before)
         if not ref and not (before.endswith('(') and after == ')'):
             errs.append(f'десятичная точка в тексте: …{plain_text[max(0, m.start() - 20):m.end() + 10]}…')
     return errs
@@ -714,9 +725,6 @@ def check(path, draft, noai=False, need_render=False):
         k = text.find(ch)
         if k >= 0:
             errs.append(f'{name} в документе ({text.count(ch)} раз), первое: …{text[max(0, k - 30):k + 10]}…')
-    # десятичная точка в числах пункта 3 (номера формул и разделов учебника вида 2.12, 5.1 допускаются)
-    for m in re.finditer(r'\d\.\d{3,}', s3):
-        errs.append(f'десятичная точка: …{s3[max(0, m.start() - 20):m.end() + 10]}…')
     # содержание
     heads = re.findall(r'^<[12]> (.+)$', '\n'.join(lines[i3:]), re.M)
     toc = re.findall(r'^<(?:10|20)> (.+?)\t', text, re.M)
@@ -1044,7 +1052,9 @@ def body_kinds(path):
             marks = {b.get(q('w:name')) for b in root.iter(q('w:bookmarkStart'))}
             bad = [f for f in fields if not ((f[0] == 'TOC' and not f[2]) or (
                 f[0] == 'PAGEREF' and f[2] and len(f[1].split()) > 1 and f[1].split()[1] in marks))]
-            bad += [f for f in fields if f[0] == 'TOC'][1:]
+            ntoc = sum(f[0] == 'TOC' for f in fields)
+            if ntoc != 1:
+                errs.append(f'{n}: полей TOC {ntoc}, нужно ровно одно (содержание обновляется по F9 перед сдачей)')
         elif n in hf:
             bad = [f for f in fields if f[0] != 'PAGE']
         else:
@@ -1074,7 +1084,7 @@ def body_kinds(path):
         sid = ps.get(q('w:val')) if ps is not None else default
         o = p.find(f"{q('w:pPr')}/{q('w:outlineLvl')}")
         v = o.get(q('w:val')) if o is not None else outline(sid)
-        if v not in (None, '9') and (o is not None or sid not in ('1', '2')):
+        if v not in (None, '9') and sid not in ('1', '2'):
             lvl[sid or '(без стиля)'] += 1
     if lvl:
         errs.append(f'абзацы с уровнем структуры вне стилей 1 и 2 (дамп не считает их заголовками): {dict(lvl)}')
