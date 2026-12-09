@@ -6,17 +6,25 @@ python calc/check_docx.py [чистовик.docx] [--draft черновик.docx
 Проверяет:
 - нумерацию рисунков, таблиц, формул: сквозная, без пропусков и повторов; последние номера = последние номера пунктов 1-2
   базы автора + объекты пункта 3 (P3_COUNT); рисунков и таблиц столько же, сколько подписей;
-- ссылку в тексте на каждый рисунок и таблицу - до самого объекта;
-- ключевые числа пункта 3 = calc/results.json - со знаком и в своей формуле или строке таблицы;
+- ссылку в тексте на каждый рисунок и таблицу - до самого объекта (ссылки, которые ставят правки аудита, - ошибка);
+- рисунки - картинка PNG или JPEG со связью вида image; матрицы формул - в круглых скобках, как у автора;
+- пункт 3 и заключение (p3_numbers): формулы (27)-(49) - все числа по порядку и со знаком против calc/results.json,
+  запись без чисел против утверждённой (calc/p3_formulas.txt), арифметика цепочек «=» и «≈» по показанным числам
+  (соглашение п. 3.1); таблицы 7-9 - целиком, с шапкой; числовые формулы в тексте - полный перечень по порядку в
+  каждом подразделе; прочие десятичные числа текста - только значения results.json;
 - пометки «[уч.» и «[аудит» - только в черновике; правки аудита и «без ИИ» видны в тексте, удалённый текст исчез, знак
   в конце формулы стоит;
-- десятичная запятая в числах пункта 3; во всём документе нет длинного и короткого тире (правило дефиса, CLAUDE.md);
+- десятичная запятая в пункте 3 (точка в формуле - ошибка, в тексте - если это не ссылка вида «п. 3.2», «(5.1)»);
+  во всём документе нет длинного и короткого тире (правило дефиса, CLAUDE.md);
   содержание - строки на все заголовки;
 - рендер: в PDF нет «¿» (ошибка формулы); по ODT-рендеру ни одна формула не шире ячейки или полосы набора (LibreOffice
   обрезает такие формулы, в PDF это не видно по тексту); с --require-render нет рендера или он старше документа -
   ошибка, без ключа - предупреждение;
 - текстовые дампы output/*_дамп.txt (их получают рецензенты) - от текущих документов;
-- в варианте «без ИИ» формулы и таблицы те же, что в чистовике (кроме знаков в конце формул из NOAI_EDITS).
+- в варианте «без ИИ» формулы (канонический XML всех формул Word), таблицы и десятичные числа обычного текста те же,
+  что в чистовике (кроме знака в конце формулы из NOAI_EDITS formula_end).
+Пределы: обычный текст без чисел не сверяется (его читают рецензенты); утверждённые записи формул - снимок документа,
+принятого ревью: намеренная правка формулы меняет calc/p3_formulas.txt вместе с ревью этой правки.
 Код возврата: 0 - ошибок нет, 1 - есть ошибки.
 """
 import json
@@ -164,31 +172,46 @@ def p3_expect():
         [s6(sec['beta1']), s6(rl['a']), s6(sec['beta_op']), s3(sec['beta_op'])],     # (48) βОР
         [s6(sec['beta_op']), Dsv, s3(sec['D_prime'])],                               # (49) D'
     ]
-    t7 = [[f'{i + 1}-й поверхности', sv(d['D'], 1), s6(d['L'][0][0]), s6(d['L'][0][1]), s6(d['LR']),
-           s6(d['alpha_max'])] for i, d in enumerate(dia)]
-    t8 = [[str(k) for k in range(1, 11)], ['', s6(1.0), '', '', '', s6(sec['beta1']), s6(sec['beta1']), '', '', '']]
+    # таблицы - с шапкой: подмена обозначения в шапке (L₁₁ -> L₁₂) - тоже ошибка
+    t7 = [['Оправа', '«D_{i}», мм', '«L_{11}^{(i)}»', '«L_{12}^{(i)}», мм', '«L_{11}^{(i)}R+L_{12}^{(i)}», мм',
+           '«(α_{1max})_{i}», рад']]
+    t7 += [[f'{i + 1}-й поверхности', sv(d['D'], 1), s6(d['L'][0][0]), s6(d['L'][0][1]), s6(d['LR']),
+            s6(d['alpha_max'])] for i, d in enumerate(dia)]
+    t8 = [['«r»', '«n»', '«δn»', '«(δn)/(r)»', '«δ(βn)»', '«βn»', '«β»', '«d»', '«βd»', '«H»'],
+          [str(k) for k in range(1, 11)], ['', s6(1.0), '', '', '', s6(sec['beta1']), s6(sec['beta1']), '', '', '']]
     t8 += [[sv(r_['r'], 1), s6(r_['n']), s6(r_['dn']), s6(r_['dn_r']), s6(r_['d_an']), s6(r_['an']), s6(r_['a']),
             sv(r_['d'], 1) if 'd' in r_ else '', s6(r_['ad']) if 'ad' in r_ else '', s6(r_['h'])]
            for r_ in sec['ray']['rows']]
-    t9 = [[a, s3(x), s3(y)] for a, x, y in (
+    t9 = [['Величина', 'Матричный метод', 'Второй параксиальный луч']]
+    t9 += [[a, s3(x), s3(y)] for a, x, y in (
         ('«S_{P}», мм', en['S_P'], sec['S_P']), ('«D», мм', en['D'], sec['D']),
         ("«S_{P'}^{'}», мм", ex['S_P_prime'], sec['S_P_prime']), ('«β_{ОР}»', ex['beta_op'], sec['beta_op']),
         ("«D'», мм", ex['D_prime'], sec['D_prime']))]
     ray, mtx = p1['ray'], p1['matrix']
-    inline = [
-        f"«(α_{{1max}})_{{1}}={s6(dia[0]['alpha_max'])} рад»", f"«S_{{АД}}={z3(p3['S_AD'])} мм»",
-        f"«D_{{АД}}={s3(p3['D_AD'])} мм»", f"«S_{{P}}=-P={z3(en['S_P'])} мм»",
-        f"«D={s3(en['D'])} мм»", f"«β_{{ОР}}=β_{{ОР1}}β_{{ОР2}}={s3(en['beta_op1'])}·{s6(ex['beta_op2'])}="
-        f"{s3(ex['beta_op'])}»", f"«S_{{P'}}^{{'}}={s3(ex['S_P_prime'])} мм»",
-        # заключение
-        f"«f'={s3(mtx['f_prime'])} мм»", f"«f={s3(mtx['f'])} мм»", f"«S_{{F'}}^{{'}}={s3(mtx['SF_prime'])} мм»",
-        f"«S_{{F}}={s3(mtx['SF'])} мм»", f"«S_{{H'}}^{{'}}={s3(mtx['SH_prime'])} мм»", f"«S_{{H}}={s3(mtx['SH'])} мм»",
-        f"«y_{{1}}={y1} мм»", f"«S_{{1}}={S1} мм»", f"«β_{{0}}={sv(p2['beta'], 4)}»", f"«y'={s3(p2['y_prime'])} мм»",
-        f"«S'={s3(p2['S_prime'])} мм»", f"«S_{{P}}={z3(en['S_P'])} мм»",
-        f"«D'={s3(ex['D_prime'])} мм»", f"«β_{{ОР}}={s3(ex['beta_op'])}»",
-    ]
+    # формулы в тексте, в которых есть числа (вне индексов), - полный перечень по порядку в каждом подразделе:
+    # подмена числа или знака в одном абзаце не прикрывается верной записью в другом
+    inline = {
+        '<1> 3 ': [f'D_{{св}}={Dsv} мм', f'D_{{1}}=D_{{2}}=D_{{3}}=D_{{св}}={Dsv} мм'],
+        '<2> 3.1': [f'R=-S_{{1}}={R} мм', 'n_{1}=1', 'D_{i}/2', f"(α_{{1max}})_{{1}}={s6(dia[0]['alpha_max'])} рад",
+                    f"S_{{АД}}={z3(p3['S_AD'])} мм", f"D_{{АД}}={s3(p3['D_AD'])} мм"],
+        '<2> 3.2': ['n_{1}=1', f"S_{{P}}=-P={z3(en['S_P'])} мм", f"D={s3(en['D'])} мм", 'n_{4}=1',
+                    f"β_{{ОР}}=β_{{ОР1}}β_{{ОР2}}={s3(en['beta_op1'])}·{s6(ex['beta_op2'])}={s3(ex['beta_op'])}",
+                    f"S_{{P'}}^{{'}}={s3(ex['S_P_prime'])} мм", 'β_{ОР2}>0'],
+        '<2> 3.3': [f"S_{{P}}={z3(sec['S_P'])} мм", f"D=D_{{АД}}={s3(sec['D'])} мм", 'H_{1}=0', 'β_{1}=0',
+                    f'y_{{1}}={y1} мм', f'S_{{1}}={S1} мм'],
+        '<2> 3.4': [],
+        '<1> Заключение': [
+            f"f'={s3(mtx['f_prime'])} мм", f"f={s3(mtx['f'])} мм", f"S_{{F'}}^{{'}}={s3(mtx['SF_prime'])} мм",
+            f"S_{{F}}={s3(mtx['SF'])} мм", f"S_{{H'}}^{{'}}={s3(mtx['SH_prime'])} мм", f"S_{{H}}={s3(mtx['SH'])} мм",
+            f'y_{{1}}={y1} мм', f'S_{{1}}={S1} мм', f"β_{{0}}={sv(p2['beta'], 4)}", f"y'={s3(p2['y_prime'])} мм",
+            f"S'={s3(p2['S_prime'])} мм", f"D_{{АД}}={s3(p3['D_AD'])} мм", f"S_{{P}}={z3(en['S_P'])} мм",
+            f"D={s3(en['D'])} мм", f"S_{{P'}}^{{'}}={s3(ex['S_P_prime'])} мм", f"D'={s3(ex['D_prime'])} мм",
+            f"β_{{ОР}}={s3(ex['beta_op'])}"],
+    }
+    # числа в подписях таблиц (индексы в подписи - символы Unicode, в варианте «без ИИ» - формат Word)
+    captions = {'<2> 3.1': [f'(R = {R} мм)'], '<2> 3.3': [f"(H₁ = 0 мм, β₁ = {s6(sec['beta1'])} рад)"]}
     assert abs(ray['f_prime'] - mtx['f_prime']) < 5e-4
-    return formulas, {1: t7, 2: t8, 3: t9}, inline
+    return formulas, {1: t7, 2: t8, 3: t9}, inline, captions
 
 
 def allowed_numbers():
@@ -224,7 +247,7 @@ def formula_groups(lines):
 
 
 def table_after(lines, n):
-    """Строки таблицы n (ячейки, «−» -> «-»), начиная со второй (без шапки), или None, если подписи нет."""
+    """Строки таблицы n с шапкой (ячейки, «−» -> «-») или None, если подписи нет."""
     i = next((k for k, l in enumerate(lines) if re.match(rf'^<TabCaption> Таблица {n} [-\N{{EM DASH}}]', l)), None)
     if i is None or not lines[i + 1].startswith('[ТАБЛИЦА:'):
         return None
@@ -233,25 +256,164 @@ def table_after(lines, n):
         if not l.startswith('  | '):
             break
         rows.append([c.strip() for c in l.replace('−', '-').strip()[1:-1].split('|')])
-    return rows[1:]
+    return rows
 
 
-def p3_numbers(lines, i3):
-    """Числа пункта 3 и заключения против results.json: каждая формула и строка таблиц 7-9 - целиком, итоги в тексте -
-    целыми формулами, остальные десятичные числа текста - только значения results.json."""
+def unindex(s):
+    """Выражение без индексов и показателей (_{…}, ^{…}, в том числе вложенных)."""
+    prev = None
+    while prev != s:
+        prev = s
+        s = re.sub(r"[_^]\{[^{}]*\}", '', s)
+    return s
+
+
+def skeleton(t):
+    """Запись формулы без чисел: числа вне индексов и показателей -> «#»; индексы, буквы, знаки действий, скобки и
+    знаки «=», «≈» остаются. Вместе с числами по порядку (p3_expect) задаёт формулу целиком."""
+    saved = []
+
+    def keep(m):
+        saved.append(m.group(0))
+        return chr(0xE000 + len(saved) - 1)
+    prev = None
+    while prev != t:
+        prev = t
+        t = re.sub(r"[_^]\{[^{}]*\}", keep, t)
+    t = re.sub(r'\d+(?:,\d+)?', '#', t.replace('−', '-'))
+    while any(0xE000 <= ord(c) < 0xE000 + len(saved) for c in t):
+        t = ''.join(saved[ord(c) - 0xE000] if 0xE000 <= ord(c) < 0xE000 + len(saved) else c for c in t)
+    return t
+
+
+SKELETON = os.path.join(ROOT, 'calc', 'p3_formulas.txt')
+
+
+def p3_skeletons():
+    """Утверждённые записи формул пункта 3 без чисел (calc/p3_formulas.txt): {k: запись}, формула k = последний номер
+    базы + k. Файл меняется только вместе с намеренной правкой формулы, прошедшей ревью."""
+    out = {}
+    for l in open(SKELETON, encoding='utf-8'):
+        m = re.match(r'^\+(\d+)\t(.*)$', l.rstrip('\n'))
+        if m:
+            out[int(m.group(1))] = m.group(2)
+    return out
+
+
+def _value(seg):
+    """Числовое выражение линейной записи: (значение, знаки после запятой) - знаки для одного числа или матрицы чисел,
+    None для выражения; None вместо пары - в выражении есть буквы. Матрица - массив numpy 2x2."""
+    import numpy as np
+    s = re.sub(r'[\s.,;]*$', '', seg.replace('−', '-'))
+    s = re.sub(r'[\s.,;]*$', '', re.sub(r'\s*(?:рад|мм)$', '', s)).strip()
+    if not s or re.search(r'[^\d,\s()\[\]+\-·/]', s):
+        return None
+    if re.fullmatch(r'-?\d+(?:,\d+)?', s):
+        return np.array([float(s.replace(',', '.'))]), np.array([len(s.split(',')[1]) if ',' in s else 0])
+    m = re.fullmatch(r'\[\[([^\[\]]*)\], \[([^\[\]]*)\]\]', s)
+    if m:
+        cells = [c.strip() for row in m.groups() for c in row.split(', ')]
+        if len(cells) == 4 and all(re.fullmatch(r'-?\d+(?:,\d+)?', c) for c in cells):
+            return (np.array([float(c.replace(',', '.')) for c in cells]),
+                    np.array([len(c.split(',')[1]) if ',' in c else 0 for c in cells]))
+    e = re.sub(r'(\d),(\d)', r'\1.\2', s).replace('·', '*').replace(']][[', ']]@[[')
+    e = re.sub(r'\[\[[^\[\]]*\], \[[^\[\]]*\]\]', lambda x: 'A(' + x.group(0) + ')', e)
+    if re.search(r'[^\d.\s()\[\]+\-*/@A,]', e):
+        return None
+    try:
+        v = eval(e, {'__builtins__': {}}, {'A': np.array})       # только числа, скобки и действия (проверено выше)
+    except (SyntaxError, ZeroDivisionError, ValueError, TypeError):
+        return None
+    return np.ravel(np.array(v, dtype=float)), None
+
+
+def arith(t):
+    """Арифметика цепочек равенств формулы по показанным в ней числам (соглашение п. 3.1): «=» - результат по показанным
+    числам совпадает с записанным в его знаках; «≈» - близок, но расходится в знаках записи, или это округление
+    записанного числа до меньшего числа знаков. Звенья с буквами пропускаются. -> (ошибки, проверено пар)."""
+    import numpy as np
+    errs, n = [], 0
+    t = re.sub(r'≈\s*≈', '≈', t.replace('«', '').replace('»', '').replace('−', '-'))
+    for part in re.split(r'\s*⇒\s*|,\s{3,}', t):
+        bits = re.split(r'(=|≈)', part)
+        segs, ops = bits[0::2], bits[1::2]
+        vals = [_value(s) for s in segs]
+        for k, op in enumerate(ops):
+            a, b = vals[k], vals[k + 1]
+            if a is None or b is None:
+                continue
+            (va, da), (vb, db) = a, b
+            if db is None and da is not None:                # записанное число - слева: сверяется с ним
+                (va, da), (vb, db) = (vb, db), (va, da)
+            if va.shape != vb.shape:
+                errs.append(f'«{segs[k].strip()}{op}{segs[k + 1].strip()}»: разная форма (число и матрица)')
+                continue
+            n += 1
+            d = np.abs(va - vb)
+            if db is not None:
+                same = bool(np.all(d <= 0.5 * 10.0 ** -db + 1e-12))
+                near = bool(np.all(d <= np.maximum(10 * 10.0 ** -db, 1e-4 * np.maximum(1, np.abs(vb)))))
+                rounding = da is not None and bool(np.all(da > db))
+            else:
+                same = bool(np.all(d <= 1e-9 * np.maximum(1, np.abs(vb))))
+                near = bool(np.all(d <= 1e-3 * np.maximum(1, np.abs(vb))))
+                rounding = False
+            what = f'«{segs[k].strip()} {op} {segs[k + 1].strip()}»: по показанным числам {np.round(va, 7).tolist()}'
+            if op == '=' and not same:
+                errs.append(f'{what} - не равно записанному')
+            elif op == '≈' and not near:
+                errs.append(f'{what} - слишком далеко для «≈»')
+            elif op == '≈' and same and not rounding:
+                errs.append(f'{what} - совпадает в знаках записи: по соглашению п. 3.1 нужен «=»')
+    return errs, n
+
+
+def section_lines(lines, i3):
+    """Строки пункта 3 и заключения по подразделам: {начало заголовка: [строки без формульных и обычных таблиц]};
+    заголовок - до следующего заголовка любого уровня. Пометки «[уч. …]» убраны."""
+    iz = next((i for i, l in enumerate(lines) if l.startswith('<1> Список')), len(lines))
+    out, cur = {}, None
+    for l in lines[i3:iz]:
+        if l.startswith(('<1> ', '<2> ')):
+            cur = l
+            out[cur] = []
+        elif cur is not None and not l.startswith(('    ФОРМУЛА:', '  | ', '[ТАБЛИЦА:')):
+            out[cur].append(re.sub(r'\[уч\.[^\]]*\]', '', l))
+    return out
+
+
+def p3_numbers(lines, i3, plain=None, ends=None):
+    """Пункт 3 и заключение против results.json и утверждённой записи: каждая формула - числа по порядку со знаком,
+    запись без чисел (calc/p3_formulas.txt) и арифметика цепочки; таблицы 7-9 - целиком с шапкой; числовые формулы
+    в тексте - полный перечень по порядку в своём подразделе, с арифметикой; десятичная точка в формулах - ошибка;
+    прочие десятичные числа текста - только значения results.json. Вариант «без ИИ»: plain - перевод индексов Unicode,
+    ends - знаки, которые правки formula_end дописали в конец формул ({«(N)»: знак})."""
     errs = []
     E = base_last()
-    formulas, tables, inline = p3_expect()
+    formulas, tables, inline, captions = p3_expect()
     got = dict(formula_groups(lines[i3:]))
+    sk = p3_skeletons()
+    if len(sk) != len(formulas):
+        errs.append(f'{os.path.relpath(SKELETON, ROOT)}: записей {len(sk)}, формул пункта 3 {len(formulas)}')
     for k, want in enumerate(formulas, 1):
         n = E['eq'] + k
         if n not in got:
             errs.append(f'нет формулы ({n})')
-        elif toks(got[n]) != want:
-            have = toks(got[n])
+            continue
+        have = toks(got[n])
+        if have != want:
             j = next((i for i, (a, b) in enumerate(zip(have, want)) if a != b), min(len(have), len(want)))
             errs.append(f'формула ({n}): числа {have[j:j + 3]} вместо {want[j:j + 3]} (позиция {j + 1}; всего '
                         f'{len(have)} при {len(want)} ожидаемых)')
+        sign = (ends or {}).get(f'({n})')
+        bare = got[n][:-len(sign) - 1] + '»' if sign and got[n].endswith(sign + '»') else got[n]
+        if k in sk and skeleton(bare) != sk[k]:
+            errs.append(f'формула ({n}): запись без чисел «{skeleton(bare)[:90]}» вместо утверждённой «{sk[k][:90]}» '
+                        f'(намеренная правка - после ревью обновить {os.path.relpath(SKELETON, ROOT)})')
+        e2, _ = arith(got[n])
+        errs += [f'формула ({n}): {e}' for e in e2]
+        if re.search(r'\d\.\d', got[n]):
+            errs.append(f'формула ({n}): десятичная точка')
     for k, want in tables.items():
         n = E['tab'] + k
         rows = table_after(lines, n)
@@ -259,18 +421,43 @@ def p3_numbers(lines, i3):
             errs.append(f'нет таблицы {n}')
         elif rows != want:
             j = next((i for i, (a, b) in enumerate(zip(rows, want)) if a != b), min(len(rows), len(want)))
-            errs.append(f'таблица {n}, строка данных {j + 1}: {rows[j] if j < len(rows) else "нет"} вместо '
+            errs.append(f'таблица {n}, строка {j + 1} (с шапкой): {rows[j] if j < len(rows) else "нет"} вместо '
                         f'{want[j] if j < len(want) else "нет"} (строк {len(rows)} при {len(want)} ожидаемых)')
-    iz = next((i for i, l in enumerate(lines) if l.startswith('<1> Список')), len(lines))
-    body = [l for l in lines[i3:iz] if not l.startswith(('    ФОРМУЛА:', '  | ', '[ТАБЛИЦА:'))]
-    text = '\n'.join(re.sub(r'\[уч\.[^\]]*\]', '', l) for l in body)
-    for s in inline:
-        if s not in text:
-            errs.append(f'в тексте пункта 3 или заключения нет «{s[1:-1]}»')
+    secs = section_lines(lines, i3)
+    for head, want in inline.items():
+        found = [h for h in secs if h.startswith(head)]
+        if len(found) != 1:
+            errs.append(f'подраздел «{head.strip()}»: найдено {len(found)}')
+            continue
+        body = secs[found[0]]
+        have = [f for l in body if not l.startswith('<TabCaption>') for f in re.findall(r'«([^»]*)»', l)
+                if re.search(r'\d', unindex(f))]
+        if have != want:
+            j = next((i for i, (a, b) in enumerate(zip(have, want)) if a != b), min(len(have), len(want)))
+            errs.append(f'{head.strip()[4:]}: числовая формула в тексте № {j + 1} - '
+                        f'«{have[j] if j < len(have) else "нет"}» вместо «{want[j] if j < len(want) else "нет"}» '
+                        f'(в подразделе {len(have)} при {len(want)} ожидаемых)')
+        for f in have:
+            e2, _ = arith(f)
+            errs += [f'{head.strip()[4:]}: {e}' for e in e2]
+            if re.search(r'\d\.\d', f):
+                errs.append(f'{head.strip()[4:]}: десятичная точка в «{f}»')
+        caps = [l for l in body if l.startswith('<TabCaption>')]
+        for c in captions.get(head, []):
+            c2 = c.translate(plain) if plain else c
+            if not any(c2 in x for x in caps):
+                errs.append(f'{head.strip()[4:]}: в подписи таблицы нет «{c2}»')
+    text = '\n'.join(l for b in secs.values() for l in b)
     ok = allowed_numbers()
     for t in toks(text):
         if ',' in t and t not in ok:
             errs.append(f'число {t} в тексте пункта 3 или заключения не из results.json')
+    # десятичная точка в тексте: «7.9» - ошибка, ссылки «п. 3.2», «(5.1)», «§ 5.2», «рис. 5.6» - нет
+    plain_text = re.sub(r'«[^»]*»', '', text)
+    for m in re.finditer(r'(?<![\d,.])\d+\.\d+(?![\d])', plain_text):
+        before = plain_text[max(0, m.start() - 12):m.start()]
+        if not re.search(r'(?:п\.|пп\.|§|с\.|рис\.|табл\.|разд\.|гл\.|формул\w*|\()\s*$', before):
+            errs.append(f'десятичная точка в тексте: …{plain_text[max(0, m.start() - 20):m.end() + 10]}…')
     return errs
 
 
@@ -292,7 +479,7 @@ def check(path, draft, noai=False, need_render=False):
         if seq != list(range(1, want[key] + 1)):
             errs.append(f'нумерация {name}: {seq[:3]}…{seq[-3:]} ({len(seq)} шт.), ожидались 1-{want[key]} подряд')
     npic, perr = pictures(path)
-    errs += perr
+    errs += perr + matrix_delims(path)
     ntab = sum(l.startswith('[ТАБЛИЦА:') for l in lines) - 1          # без таблицы титульного листа
     if npic != len(caps['Fig']):
         errs.append(f'рисунков {npic}, подписей рисунков {len(caps["Fig"])}')
@@ -301,10 +488,12 @@ def check(path, draft, noai=False, need_render=False):
     # ссылка в тексте на каждый рисунок и таблицу - до самого объекта (рисунок - абзац над подписью, таблица - подпись)
     i3 = next(i for i, l in enumerate(lines) if l.startswith('<1> 3 '))
     import build_docx
-    a3 = set()                    # объекты, ссылки на которые добавила правка аудита А3: порядок - ошибка сборки
+    # объекты, ссылки на которые добавляют правки аудита (таблица А3 аудита - 8 объектов, ссылку на рисунок 4 ставит
+    # правка А4): место ссылки задаёт сборка, поэтому ссылка после объекта - ошибка, а не замечание автору
+    a3 = set()
     for kind, fid, old, new in build_docx.AUDIT_FIXES:
-        if fid == 'А3':
-            for w_, n_ in re.findall(r'(рисун|таблиц)\w*\s+(\d+)', new):
+        for w_, nums in re.findall(r'(рисун|таблиц)\w*\s+((?:\d+\s*(?:,|и)\s*)*\d+)', new):
+            for n_ in re.findall(r'\d+', nums):
                 a3.add(('Fig' if w_ == 'рисун' else 'Tab', int(n_)))
     skip = ('<FigCaption>', '<TabCaption>', '<10>', '<20>')
     for kind, word, seq in (('Fig', 'рисун', caps['Fig']), ('Tab', 'таблиц', caps['Tab'])):
@@ -323,7 +512,8 @@ def check(path, draft, noai=False, need_render=False):
                         else ' (пункты 1-2 автора - в аудит)'))
     # пункт 3 и заключение: числа каждой формулы и строки таблиц 7-9 целиком, итоги в тексте, прочие числа текста
     s3 = '\n'.join(lines[i3:]).replace('−', '-')
-    errs += p3_numbers(lines, i3)
+    errs += p3_numbers(lines, i3, str.maketrans({**build_docx.SUB_MAP, **build_docx.SUP_MAP}) if noai else None,
+                       {o.split('|')[0]: s for k_, _, o, s in build_docx.NOAI_EDITS if k_ == 'formula_end'} if noai else None)
     # пометки
     nmarks = s3.count('[уч.')
     if draft and nmarks == 0:
@@ -404,39 +594,93 @@ def check(path, draft, noai=False, need_render=False):
 
 
 def pictures(path):
-    """Рисунки: абзацы стиля Picture, в которых есть картинка со связью на непустой файл внутри docx."""
+    """Рисунки: абзацы стиля Picture, в которых есть картинка: связь вида image на файл внутри docx, тип содержимого
+    файла - image/*, сам файл - PNG или JPEG по сигнатуре."""
     import zipfile
     from lxml import etree
     W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
     A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
     V = '{urn:schemas-microsoft-com:vml}'
     RN = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
+    CT = '{http://schemas.openxmlformats.org/package/2006/content-types}'
+    IMG = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image'
     z = zipfile.ZipFile(path)
     names = set(z.namelist())
     doc = etree.fromstring(z.read('word/document.xml'))
-    target = {r.get('Id'): r.get('Target') for r in etree.fromstring(z.read('word/_rels/document.xml.rels'))}
+    rels = {r.get('Id'): r for r in etree.fromstring(z.read('word/_rels/document.xml.rels'))}
+    types = etree.fromstring(z.read('[Content_Types].xml'))
+    over = {o.get('PartName').lstrip('/'): o.get('ContentType') for o in types.iter(CT + 'Override')}
+    dflt = {d.get('Extension').lower(): d.get('ContentType') for d in types.iter(CT + 'Default')}
+
+    def image_ok(rid):
+        r = rels.get(rid)
+        if r is None or r.get('Type') != IMG or r.get('TargetMode') == 'External':
+            return False
+        t = r.get('Target')
+        f = t.lstrip('/') if t.startswith('/') else 'word/' + t
+        if f not in names:
+            return False
+        ctype = over.get(f) or dflt.get(f.rsplit('.', 1)[-1].lower(), '')
+        head = z.read(f)[:8]
+        return ctype.startswith('image/') and (head.startswith(b'\x89PNG\r\n\x1a\n') or head.startswith(b'\xff\xd8\xff'))
     good, errs = 0, []
     for k, p in enumerate(x for x in doc.iter(W + 'p')
                           if (x.find(f'{W}pPr/{W}pStyle') is not None
                               and x.find(f'{W}pPr/{W}pStyle').get(W + 'val') == 'Picture')):
         ids = [b.get(RN + 'embed') for b in p.iter(A + 'blip')] + [v.get(RN + 'id') for v in p.iter(V + 'imagedata')]
-        files = ['word/' + target[i] if i in target and not target[i].startswith('/') else
-                 (target[i].lstrip('/') if i in target else None) for i in ids]
-        if ids and all(f in names and z.getinfo(f).file_size > 0 for f in files):
+        if ids and all(image_ok(i) for i in ids):
             good += 1
         else:
-            errs.append(f'абзац рисунка № {k + 1}: нет картинки или её файла в docx ({ids or "связей нет"})')
+            errs.append(f'абзац рисунка № {k + 1}: нет картинки PNG или JPEG со связью вида image ({ids or "связей нет"})')
     return good, errs
 
 
-def math_objects(path):
-    """Все формулы Word документа по порядку (линейная запись), включая формулы внутри абзацев текста."""
+def matrix_delims(path):
+    """Матрицы формул Word - в круглых скобках по умолчанию, как у автора (m:d без m:begChr/m:endChr вокруг m:m);
+    дамп пишет любую матрицу как [[…]], поэтому скобки проверяются по XML. -> список ошибок."""
     import zipfile
     from lxml import etree
-    from dump_docx import math_text, q
+    from dump_docx import q, NS
     doc = etree.fromstring(zipfile.ZipFile(path).read('word/document.xml'))
-    return [math_text(el) for el in doc.iter(q('m:oMath'))
-            if not any(a.tag == q('m:oMath') for a in el.iterancestors())]
+    bad = 0
+    for mm in doc.iter(q('m:m')):
+        e, d = mm.getparent(), mm.getparent().getparent()
+        if e.tag != q('m:e') or d is None or d.tag != q('m:d') or len(d.findall('m:e', NS)) != 1:
+            bad += 1
+            continue
+        chars = [(d.find(f'm:dPr/m:{ch}', NS), want) for ch, want in (('begChr', '('), ('endChr', ')'))]
+        bad += any(x is not None and x.get(q('m:val')) != want for x, want in chars)
+    return [f'матриц не в круглых скобках: {bad}'] if bad else []
+
+
+def math_elements(path):
+    """Все формулы Word документа по порядку (m:oMath верхнего уровня), включая формулы внутри абзацев текста."""
+    import zipfile
+    from lxml import etree
+    from dump_docx import q
+    doc = etree.fromstring(zipfile.ZipFile(path).read('word/document.xml'))
+    return [el for el in doc.iter(q('m:oMath')) if not any(a.tag == q('m:oMath') for a in el.iterancestors())]
+
+
+def math_objects(path):
+    """Линейная запись всех формул Word документа по порядку."""
+    from dump_docx import math_text
+    return [math_text(el) for el in math_elements(path)]
+
+
+def canon(el, tail=None):
+    """Канонический XML формулы без служебных атрибутов rsid: разделители, свойства и текст - все. tail - знак, который
+    правка formula_end дописала в конец формулы: последний m:r с этим текстом перед сравнением убирается."""
+    import copy
+    from lxml import etree
+    from dump_docx import q
+    el = copy.deepcopy(el)
+    if tail is not None and len(el) and el[-1].tag == q('m:r') and ''.join(el[-1].itertext()) == tail:
+        el.remove(el[-1])
+    for x in el.iter():
+        for a in [a for a in x.attrib if 'rsid' in a.lower()]:
+            del x.attrib[a]
+    return etree.tostring(el, method='c14n', exclusive=True)
 
 
 def same_formulas(final, noai):
@@ -464,15 +708,32 @@ def same_formulas(final, noai):
         k = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
         errs.append(f'формулы и таблицы варианта «без ИИ» отличаются от чистовика ({len(a)} и {len(b)} строк), первое '
                     f'отличие: «{(a[k] if k < len(a) else "")[:80]}» / «{(b[k] if k < len(b) else "")[:80]}»')
-    # все объекты формул по порядку, в том числе формулы в абзацах текста
+    # все объекты формул по порядку, в том числе формулы в абзацах текста, - канонический XML (разделители матриц и
+    # свойства формул тоже); допускается только знак правки formula_end в конце формулы с её началом выражения
+    from dump_docx import math_text
     starts = {old.split('|')[1]: new for kind, _, old, new in build_docx.NOAI_EDITS if kind == 'formula_end'}
-    ma, mb = math_objects(final), math_objects(noai)
-    if len(ma) != len(mb):
-        errs.append(f'формул Word в чистовике {len(ma)}, в варианте «без ИИ» {len(mb)}')
-    for x, y in zip(ma, mb):
-        if x != y and not any(x.startswith(st) and y == x + sign for st, sign in starts.items()):
-            errs.append(f'формула Word варианта «без ИИ» отличается от чистовика: «{x[:60]}» / «{y[:60]}»')
+    ea, eb = math_elements(final), math_elements(noai)
+    if len(ea) != len(eb):
+        errs.append(f'формул Word в чистовике {len(ea)}, в варианте «без ИИ» {len(eb)}')
+    for x, y in zip(ea, eb):
+        tx, ty = math_text(x), math_text(y)
+        sign = next((s for st, s in starts.items() if tx.startswith(st) and ty == tx + s), None)
+        if canon(x) != canon(y, sign):
+            errs.append(f'формула Word варианта «без ИИ» отличается от чистовика: «{tx[:60]}» / «{ty[:60]}»')
             break
+    # десятичные числа обычного текста (вне формул и таблиц) по порядку, со знаком: правки «без ИИ» их не меняют
+
+    def text_numbers(path):
+        out = []
+        for l in dump(path):
+            if not l.startswith(('    ФОРМУЛА:', '  | ', '[ТАБЛИЦА:')):
+                out += [t for t in toks(re.sub(r'«[^»]*»', ' ', l.translate(plain))) if ',' in t]
+        return out
+    na, nb = text_numbers(final), text_numbers(noai)
+    if na != nb:
+        k = next((i for i, (x, y) in enumerate(zip(na, nb)) if x != y), min(len(na), len(nb)))
+        errs.append(f'десятичные числа текста варианта «без ИИ» отличаются от чистовика ({len(na)} и {len(nb)}), '
+                    f'первое отличие № {k + 1}: {na[k] if k < len(na) else "нет"} / {nb[k] if k < len(nb) else "нет"}')
     return errs
 
 

@@ -69,23 +69,33 @@ def settle(who, name, ok, answer_tmp, log_tmp):
     попытки -> <кто>_<имя>.fail.log, временный ответ удаляется. Возвращает путь журнала."""
     out, log = os.path.join(REVIEW, f'{who}_{name}.md'), os.path.join(REVIEW, f'{who}_{name}.log')
     if ok:
-        # пара заменяется целиком: не удалась вторая замена - ответ возвращается к прежнему
+        # пара заменяется целиком: не удалась вторая замена - ответ возвращается к прежнему; не удался и возврат -
+        # копия прежнего ответа и журнал попытки остаются, пути - в сообщении
         bak = out + f'.{os.getpid()}.bak'
         had = os.path.exists(out)
         if had:
             shutil.copy2(out, bak)
-        os.replace(answer_tmp, out)
         try:
-            os.replace(log_tmp, log)
+            os.replace(answer_tmp, out)
         except OSError:
             if had:
-                os.replace(bak, out)
-            else:
-                os.remove(out)
-            raise
-        finally:
-            if os.path.exists(bak):
                 os.remove(bak)
+            raise
+        try:
+            os.replace(log_tmp, log)
+        except OSError as e:
+            try:
+                if had:
+                    os.replace(bak, out)
+                else:
+                    os.remove(out)
+            except OSError as e2:
+                raise SystemExit(f'журнал {rel(log)} не заменён ({e}), прежний ответ не возвращён ({e2}): новый ответ - '
+                                 f'{rel(out)}, прежний - {rel(bak) if had else "не было"}, журнал попытки - '
+                                 f'{rel(log_tmp)}')
+            raise
+        if had:
+            os.remove(bak)
         return log
     fail = os.path.join(REVIEW, f'{who}_{name}.fail.log')
     os.replace(log_tmp, fail)

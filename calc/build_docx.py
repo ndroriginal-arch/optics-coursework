@@ -1233,9 +1233,11 @@ DUMPS = {'--final': os.path.join(ROOT, 'output', 'чистовик_дамп.txt'
 
 
 def publish(plan):
-    """Заменить файлы комплекта (готовый файл -> место): сначала резервные копии прежних файлов, затем замены; сбой
-    любой замены (файл открыт в Word и т. п.) возвращает все уже заменённые файлы к прежним."""
-    backups, replaced = [], []
+    """Заменить файлы комплекта (готовый файл -> место): сначала резервные копии прежних файлов, затем замены. Сбой
+    любой замены (файл открыт в Word и т. п.) - уже заменённые файлы возвращаются к прежним по одному; файл, который
+    вернуть не удалось, остаётся новым, его резервная копия - в STAGE, пути - в сообщении об ошибке. Одновременные
+    сборки не предусмотрены (сборку запускает один исполнитель по очереди), блокировки нет."""
+    backups, replaced, keep = [], [], set()
     try:
         for k, (src, dst) in enumerate(plan):
             bak = os.path.join(STAGE, f'bak{k}_' + os.path.basename(dst)) if os.path.exists(dst) else None
@@ -1246,16 +1248,27 @@ def publish(plan):
             os.replace(src, dst)
             replaced.append(dst)
     except OSError as e:
+        # возврат - по каждому файлу отдельно: сбой одного не останавливает остальные, а копия файла, который вернуть
+        # не удалось, остаётся (её путь - в сообщении)
+        lost = []
         for bak, dst in backups:
-            if dst in replaced:
+            if dst not in replaced:
+                continue
+            try:
                 if bak:
                     os.replace(bak, dst)
                 else:
                     os.remove(dst)
-        raise SystemExit(f'замена файлов комплекта не удалась ({e}); уже заменённые файлы возвращены к прежним')
+            except OSError as e2:
+                keep.add(bak)
+                lost.append(f'{os.path.relpath(dst, ROOT)} - новый; прежний: '
+                            f'{os.path.relpath(bak, ROOT) if bak else "не было"} ({e2})')
+        raise SystemExit(f'замена файлов комплекта не удалась ({e}); ' + (
+            'не удалось вернуть к прежним: ' + '; '.join(lost) + ' - вернуть вручную' if lost else
+            'уже заменённые файлы возвращены к прежним'))
     finally:
         for bak, _ in backups:
-            if bak and os.path.exists(bak):
+            if bak and bak not in keep and os.path.exists(bak):
                 os.remove(bak)
 
 

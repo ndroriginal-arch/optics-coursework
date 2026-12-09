@@ -5,7 +5,8 @@
 python tools/sync_base.py               fetch + fast-forward + source/КР_база_автора.docx + source/BASE.json
 python tools/sync_base.py --check       только сообщить: есть ли новые коммиты, цела ли основа (код 3 - нужна синхронизация)
 python tools/sync_base.py --rebase      то же, что без ключа, но при расхождении веток перенести свои коммиты (rebase)
-python tools/sync_base.py --accept-base основа сделана поверх нашей сборки и сверена вручную - продолжить (см. код 4)
+python tools/sync_base.py --accept-base <коммит>  эта версия автора сделана поверх нашей сборки и сверена вручную -
+                                                  продолжить (см. код 4; коммит - из сообщения кода 4)
 
 Основа - курсовая из последнего коммита origin/main, сделанного автором. Свой коммит (сборка Claude) узнаётся по двум
 признакам: подпись «Co-Authored-By: Claude … <noreply@anthropic.com>» (отдельная запись, имя начинается с «Claude») и
@@ -15,7 +16,8 @@ python tools/sync_base.py --accept-base основа сделана поверх
 Код возврата: 0 - готово; 2 - rebase не прошёл или после слияния остались конфликты (stash, неслитые файлы) - нужна
 ручная интеграция; 3 - (--check) есть новые коммиты или основа не совпадает с коммитом автора; 4 - версия автора сделана
 поверх нашей сборки: правки автора в пункте 3 и после него сборка не сохранит - сверить и запустить с --accept-base
-(основа и BASE.json до этого не меняются, --check тоже возвращает 3 или 4);
+<коммит> (основа и BASE.json до этого не меняются, --check тоже возвращает 3 или 4); принимается только сверенный
+коммит: если после сверки автор выложил новую версию, скрипт снова остановится с кодом 4 и назовёт её;
 5 - ветки разошлись (свои коммиты не отправлены, у автора новые): сказать пользователю, с его согласия - --rebase;
 6 - неоднозначный коммит (см. выше).
 """
@@ -70,9 +72,24 @@ def over_build(data):
     return b'_Toc9009' in zipfile.ZipFile(io.BytesIO(data)).read('word/document.xml')
 
 
-OVER_MSG = ('ВНИМАНИЕ: версия автора сделана поверх нашей сборки. Сверьте пункт 3, заключение и источники этой версии с '
-            'calc/build_docx.py до пересборки: правки автора в них сборка не сохранит. Основа и BASE.json не обновлены. '
-            'После сверки - python tools/sync_base.py --accept-base.')
+def over_msg(commit):
+    return (f'ВНИМАНИЕ: версия автора {commit[:12]} сделана поверх нашей сборки. Сверьте пункт 3, заключение и источники '
+            f'этой версии (git show {commit[:12]}:{DOCX}) с calc/build_docx.py до пересборки: правки автора в них сборка '
+            f'не сохранит. Основа и BASE.json не обновлены. После сверки - python tools/sync_base.py --accept-base '
+            f'{commit[:12]}')
+
+
+def accepted(argv, commit):
+    """Коммит после --accept-base совпадает с выбранной версией автора (не короче 7 знаков); иначе - None или текст
+    ошибки: принимается только та версия, которую сверили."""
+    if '--accept-base' not in argv:
+        return None
+    k = argv.index('--accept-base')
+    val = argv[k + 1] if k + 1 < len(argv) else ''
+    if len(val) < 7 or not re.fullmatch(r'[0-9a-f]+', val) or not commit.startswith(val):
+        return (f'--accept-base {val or "<без коммита>"}: сверена другая версия - последняя версия автора сейчас '
+                f'{commit[:12]}')
+    return True
 
 
 def conflicts(stash_before):
@@ -103,7 +120,7 @@ def main():
         if behind or new_base or not base_ok:
             return 3
         if over_build(open(BASE, 'rb').read()) and old.get('accepted_over_build') != info['commit']:
-            print(OVER_MSG)
+            print(over_msg(info['commit']))
             return 4
         return 0
     stash_before = len(git('stash', 'list').splitlines())
@@ -132,8 +149,11 @@ def main():
     # автор правил поверх нашей сборки: сборка заменит пункт 3 и всё после него, правки автора там пропадут. Кандидат
     # проверяется до записи: пока сверки нет, основа и BASE.json старые, и --check не сообщит об успехе
     over = over_build(data)
-    if over and '--accept-base' not in sys.argv and old.get('accepted_over_build') != info['commit']:
-        print(OVER_MSG)
+    acc = accepted(sys.argv, info['commit'])
+    if over and acc is not True and old.get('accepted_over_build') != info['commit']:
+        if isinstance(acc, str):
+            print(acc)
+        print(over_msg(info['commit']))
         return 4
     if not base_ok:                                   # время файла - признак свежести сборки: без нужды не трогать
         with open(BASE, 'wb') as f:
