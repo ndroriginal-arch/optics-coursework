@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+
+# Временные рендеры и проверочные сборки - пересоздаются командой
+output/render/
+calc/build/
+
+# Блокировки офисных программ
+~$*
+.~lock.*#
+
+# Служебные файлы Claude Code: локальные настройки и планировщик
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+
+# ОС
+Thumbs.db
+desktop.ini
+
+# Секреты - никогда
+.env*
+*secret*
+*token*
+*credentials*
+*.key
+*.pem
+review/inputs/pages/

@@ -1,0 +1,9 @@
+# Текст - LF на любой машине
+* text=auto eol=lf
+# Пакетные файлы Windows - только CRLF
+*.bat text eol=crlf
+# Документы, рисунки, сканы - побайтно
+*.docx binary
+*.pdf binary
+*.png binary
+*.jpg binary

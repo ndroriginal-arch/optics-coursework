@@ -1,0 +1,82 @@
+# -*- coding: utf-8 -*-
+"""Все проверки проекта одной командой (перед коммитом и в конце фазы).
+
+python tools/check_all.py [--no-git]
+
+1. Синтаксис calc/*.py и tools/*.py (py_compile).
+2. calc/optics.py: пересчёт results.json; контрольные равенства results.json["checks"] выполнены.
+3. calc/audit_p12.py: числа пунктов 1-2 базы автора = расчёт.
+4. Документ свежий: чистовик и черновик новее results.json, базы автора, рисунков и скриптов сборки.
+5. calc/check_docx.py: нумерация, ссылки, числа пункта 3, пометки, рендер.
+6. (без --no-git) tools/sync_base.py --check: нет новых коммитов автора в origin/main.
+Код возврата: 0 - всё в порядке, 1 - есть ошибки.
+"""
+import glob
+import json
+import os
+import py_compile
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PY = sys.executable
+ENV = dict(os.environ, PYTHONUTF8='1')
+FINAL = os.path.join(ROOT, 'Никитин_Д.Р._КР_вариант10_испр.docx')
+DRAFT = os.path.join(ROOT, 'output', 'КР_черновик_с_пометками.docx')
+DEPS = ['calc/results.json', 'source/КР_база_автора.docx', 'calc/build_docx.py', 'calc/omml.py', 'figures/*.png']
+
+
+def run(args):
+    r = subprocess.run([PY, *args], cwd=ROOT, env=ENV, capture_output=True)
+    return r.returncode, (r.stdout + r.stderr).decode('utf-8', 'replace').strip()
+
+
+def main():
+    errs = []
+
+    def step(title, ok, detail=''):
+        print(f'{"OK  " if ok else "FAIL"} {title}' + (f': {detail}' if detail else ''))
+        if not ok:
+            errs.append(title)
+
+    # 1
+    bad = []
+    for p in glob.glob(os.path.join(ROOT, 'calc', '*.py')) + glob.glob(os.path.join(ROOT, 'tools', '*.py')):
+        try:
+            py_compile.compile(p, doraise=True)
+        except py_compile.PyCompileError as e:
+            bad.append(f'{os.path.relpath(p, ROOT)}: {e.msg.strip()}')
+    step('синтаксис скриптов', not bad, '; '.join(bad))
+    # 2
+    code, out = run(['calc/optics.py'])
+    checks = json.load(open(os.path.join(ROOT, 'calc', 'results.json'), encoding='utf-8')).get('checks', {})
+    # checks - невязки контрольных равенств (два метода, det = 1, …): все меньше 1e-9
+    failed = [k for k, v in checks.items() if not (isinstance(v, (int, float)) and abs(v) < 1e-9)]
+    step('расчёт и контрольные равенства', code == 0 and bool(checks) and not failed,
+         f'невязок {len(checks)}, все < 1e-9' if not failed else f'не выполнены: {failed}' +
+         ('' if code == 0 else f'; {out[-300:]}'))
+    # 3
+    code, out = run(['calc/audit_p12.py'])
+    step('числа пунктов 1-2 (база автора)', code == 0, out.splitlines()[-1] if out else '')
+    # 4
+    deps = [p for d in DEPS for p in glob.glob(os.path.join(ROOT, d))]
+    newest = max(deps, key=os.path.getmtime)
+    stale = [os.path.relpath(x, ROOT) for x in (FINAL, DRAFT)
+             if not os.path.exists(x) or os.path.getmtime(x) < os.path.getmtime(newest)]
+    step('документ собран после последних изменений', not stale,
+         f'устарели {stale} (новее: {os.path.relpath(newest, ROOT)}) - python calc/build_docx.py --all' if stale else '')
+    # 5
+    code, out = run(['calc/check_docx.py'])
+    step('документ: нумерация, ссылки, числа, пометки, рендер', code == 0, out.splitlines()[-1] if out else '')
+    if code:
+        print('\n'.join('     ' + l for l in out.splitlines() if 'ОШИБКА' in l))
+    # 6
+    if '--no-git' not in sys.argv:
+        code, out = run(['tools/sync_base.py', '--check'])
+        step('нет новых коммитов автора в origin/main', code == 0, out.splitlines()[-1] if out else '')
+    print('итог:', 'ошибок нет' if not errs else f'ошибок {len(errs)}')
+    return 1 if errs else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
