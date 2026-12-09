@@ -1,0 +1,14 @@
+# Картинки для Codex, круг 2 (tools/review.py -> -i): страницы учебника, рисунки пункта 3, вырезки формул из PDF
+review/inputs/pages/p18.png
+review/inputs/pages/p25.png
+review/inputs/pages/p28.png
+review/inputs/pages/p29.png
+review/inputs/pages/p40.png
+review/inputs/pages/p44.png
+review/inputs/pages/p45.png
+review/inputs/pages/p47.png
+figures/fig07.png
+figures/fig08.png
+figures/fig09.png
+figures/fig10.png
+output/render/formulas_r2.png
