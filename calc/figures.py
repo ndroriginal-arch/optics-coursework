@@ -11,6 +11,7 @@
 import json
 import math
 import os
+import sys
 
 import numpy as np
 import matplotlib
@@ -43,14 +44,23 @@ def new(w, h):
     return fig, ax
 
 
+CHECK = '--check' in sys.argv          # только сравнить: рисунки на диске = построенные сейчас (tools/check_all.py)
+STALE = []
+
+
 def save(fig, name):
-    """PNG пишется, только если картинка изменилась: время файла - признак свежести документа (tools/check_all.py)."""
+    """PNG пишется, только если картинка изменилась: время файла - признак свежести документа (tools/check_all.py).
+    С --check файл не пишется: отличие от построенного сейчас - в STALE."""
     import io
     p = os.path.join(OUT, name)
     buf = io.BytesIO()
     fig.savefig(buf, format='png', dpi=200, bbox_inches='tight', pad_inches=0.08, facecolor='white')
     plt.close(fig)
     data = buf.getvalue()
+    if CHECK:
+        if not os.path.exists(p) or open(p, 'rb').read() != data:
+            STALE.append(name)
+        return p
     if not os.path.exists(p) or open(p, 'rb').read() != data:
         with open(p, 'wb') as f:
             f.write(data)
@@ -235,8 +245,14 @@ def fig09():
 
 def main():
     for f in (fig07, fig08, fig09):
-        print(os.path.relpath(f(), ROOT))
+        p = f()
+        if not CHECK:
+            print(os.path.relpath(p, ROOT))
+    if CHECK:
+        print(f'устарели: {STALE} - python calc/figures.py' if STALE else 'рисунки = calc/figures.py по results.json')
+        return 1 if STALE else 0
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

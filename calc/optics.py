@@ -137,7 +137,6 @@ def main():
     Mzr = mul(T_air(Pp / N_[3]), Qs)
     beta_op2 = Mzr[0][0]                              # = 1/Q22 при det Qs = 1
     D_out = beta_op2 * D_SV
-    Qs_noR1 = mul(R3, T2, R2, T1)                     # для пояснения: Q12, Q22 у M и у R3T2R2T1 совпадают
 
     # Расчётный способ (с. 45): положение АД известно из матричного метода (п. 3.1); случай «А» - АД перед всеми
     # элементами, входной зрачок совпадает с ней (S_P = S_АД, D = D_АД)
@@ -155,7 +154,7 @@ def main():
     res['p3'] = {
         'R': Rdist, 'diaphragms': diaph, 'ad_index': ad_i, 'S_AD': S_AD, 'D_AD': D_SV,
         'entrance': {'Ls': Lsd, 'P': P, 'S_P': S_P, 'beta_op1': beta_op1, 'D': D_in},
-        'exit': {'Qs': Qs, 'Qs_noR1': Qs_noR1, 'P_prime': Pp, 'S_P_prime': Pp,
+        'exit': {'Qs': Qs, 'P_prime': Pp, 'S_P_prime': Pp,
                  'beta_op2': beta_op2, 'inv_Q22': 1.0 / Qs[1][1], 'D_prime': D_out, 'beta_op': beta_op1 * beta_op2},
         'second_ray': {'S_P': S_P_ray, 'D': D_in_ray, 'beta1': b1, 'ray': sec, 'S_P_prime': Spp, 'beta_op': beta_op,
                        'D_prime': D_out2},
@@ -173,7 +172,6 @@ def main():
         'p3_exit_S': abs(Pp - Spp), 'p3_beta_op': abs(beta_op1 * beta_op2 - beta_op),
         'p3_D_prime': abs(D_out - D_out2), 'p3_det_Mzr': abs(det(Mzr) - 1),
         'p3_inv_Q22': abs(beta_op2 - 1 / Qs[1][1]),
-        'p3_noR1_same': abs(Qs_noR1[0][1] - M[0][1]) + abs(Qs_noR1[1][1] - M[1][1]),
         'p3_S_P': abs(S_P_ray - S_P), 'p3_D': abs(D_in_ray - D_in),
         'p1_nodal': abs(p1['nodal']['SN'] - p1['ray']['SH']) + abs(p1['nodal']['SN_prime'] - p1['ray']['SH_prime']),
     }

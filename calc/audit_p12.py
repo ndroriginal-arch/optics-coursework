@@ -2,9 +2,10 @@
 """Числовой аудит пунктов 1-2 последней версии автора (source/КР_база_автора.docx) против calc/results.json.
 
 python calc/audit_p12.py   -> output/audit_p12_numbers.txt и сводка в stdout
-Сверяются: таблицы хода лучей 1, 2, 3, 5 (все 10 столбцов, по 6 знаков), матрицы п. 1.4, итоговые числа формул (2)-(26)
-и таблиц 4, 6. Расхождение больше половины последнего знака записи - замечание; ожидаемое значение, которого нет на своём
-месте (строка таблицы, ячейка, элемент матрицы в своей формуле), - тоже замечание.
+Сверяются: таблицы хода лучей 1, 2, 3, 5 (все 10 столбцов, по 6 знаков), матрица (9), итоговые числа формул (2)-(26),
+все числа формул (22) и (23), каждая строка таблиц 4, 6 (ровно по одному разу). Расхождение больше половины последнего
+знака записи - замечание; ожидаемое значение, которого нет на своём месте (строка таблицы, ячейка, элемент матрицы в своей
+формуле), - тоже замечание.
 """
 import json
 import os
@@ -99,28 +100,50 @@ def main():
     for i, j, lab in ((0, 0, 'M11'), (0, 1, 'M12'), (1, 0, 'M21'), (1, 1, 'M22')):
         cmp(f'матрица (9) {lab}', sh[i][j] if len(sh) > i and len(sh[i]) > j else None, M[i][j])
     MT0, sh = p2['MT0'], last_matrix(22)
-    for i, j, lab in ((0, 1, 'M·T0 12'), (1, 1, 'M·T0 22')):
+    for i, j, lab in ((0, 0, 'M·T0 11'), (0, 1, 'M·T0 12'), (1, 0, 'M·T0 21'), (1, 1, 'M·T0 22')):
         cmp(f'формула (22) {lab}', sh[i][j] if len(sh) > i and len(sh[i]) > j else None, MT0[i][j])
+    # (23): M_ОП = [[1, S'], [0, 1]]·(M·T0) = [[A11 + A21·S', A12 + A22·S'], [A21, A22]] - все числа по порядку
+    from check_docx import toks
+    a = MT0
+    want23 = [('1', 1.0), ('0', 0.0), ('1', 1.0)] + [(None, v) for row in a for v in row] + [
+        (None, a[0][0]), (None, abs(a[1][0])), (None, a[0][1]), (None, abs(a[1][1])), (None, a[1][0]), (None, a[1][1])]
+    have23 = toks(formulas.get(23, ''))
+    if len(have23) != len(want23):
+        bad += 1
+        report.append(f'!! формула (23): чисел {len(have23)}, ожидалось {len(want23)}')
+    for k, (sh_, (exact, val)) in enumerate(zip(have23, want23)):
+        if exact is not None:
+            ok = sh_ == exact
+            bad += not ok
+            report.append(f'{"OK " if ok else "!! "}формула (23) число {k + 1}: в документе {sh_}, ожидалось {exact}')
+        else:
+            cmp(f'формула (23) число {k + 1}', sh_, val)
     # таблица 4: строка «величина» -> ключ; столбцы - первый луч, матричный метод
     keys4 = {"«f', мм»": 'f_prime', "«S_{F'}^{'}, мм»": 'SF_prime', "«S_{H'}^{'}, мм»": 'SH_prime',
              '«f, мм»': 'f', '«S_{F}, мм»': 'SF', '«S_{H}, мм»': 'SH'}
-    rows4 = [r for r in table_rows(lines, 'Таблица 4') if r[0] in keys4]
-    if len(rows4) != len(keys4):
-        bad += 1
-        report.append(f'!! таблица 4: найдено строк {len(rows4)} из {len(keys4)}')
-    for row in rows4:
-        k = keys4[row[0]]
+    def rows_once(cap, keys):
+        """Строки таблицы по названию величины: каждая - ровно один раз и не короче трёх ячеек."""
+        nonlocal bad
+        rows = table_rows(lines, cap)
+        out = {}
+        for name in keys:
+            found = [r for r in rows if r and r[0] == name]
+            if len(found) != 1 or len(found[0]) < 3:
+                bad += 1
+                report.append(f'!! {cap.lower()}: строка {name} - найдено {len(found)}'
+                              + (f', ячеек {len(found[0])}' if found else ''))
+            else:
+                out[name] = found[0]
+        return out
+    for name, row in rows_once('Таблица 4', keys4).items():
+        k = keys4[name]
         cmp(f'таблица 4 {k} (луч)', row[1], p1['ray'][k])
         cmp(f'таблица 4 {k} (матрица)', row[2], p1['matrix'][k])
     # таблица 6
     keys6 = {"«S'», мм": ('S_prime', 'S_prime_matrix'), '«β_{0}»': ('beta', 'beta_matrix'),
              "«y'», мм": ('y_prime', 'y_prime')}
-    rows6 = [r for r in table_rows(lines, 'Таблица 6') if r[0] in keys6]
-    if len(rows6) != len(keys6):
-        bad += 1
-        report.append(f'!! таблица 6: найдено строк {len(rows6)} из {len(keys6)}')
-    for row in rows6:
-        k1, k2 = keys6[row[0]]
+    for name, row in rows_once('Таблица 6', keys6).items():
+        k1, k2 = keys6[name]
         cmp(f'таблица 6 {k1} (луч)', row[1], p2[k1])
         cmp(f'таблица 6 {k2} (матрица)', row[2], p2[k2])
     # проверка по формуле Ньютона (п. 2.3): z = S1 - SF, z' = f f'/z, S' = S'F' + z', β0 = -f/z

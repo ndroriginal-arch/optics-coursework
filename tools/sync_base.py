@@ -8,25 +8,31 @@ python tools/sync_base.py --rebase      то же, что без ключа, н�
 python tools/sync_base.py --accept-base основа сделана поверх нашей сборки и сверена вручную - продолжить (см. код 4)
 
 Основа - курсовая из последнего коммита origin/main, сделанного автором. Свой коммит (сборка Claude) узнаётся по двум
-признакам: подпись «Co-Authored-By: Claude» и изменения в calc/, docs/, review/ или tools/ (автор их не ведёт). Оба признака
+признакам: подпись «Co-Authored-By: Claude … <noreply@anthropic.com>» (отдельная запись, имя начинается с «Claude») и
+изменения в calc/, docs/, review/ или tools/ (автор их не ведёт). Оба признака
 есть - коммит свой, нет ни одного - авторский; есть только один - неоднозначно, скрипт останавливается и показывает
 коммит. Пункт 3 и заключение основы заменяет calc/build_docx.py.
 Код возврата: 0 - готово; 2 - rebase не прошёл или после слияния остались конфликты (stash, неслитые файлы) - нужна
 ручная интеграция; 3 - (--check) есть новые коммиты или основа не совпадает с коммитом автора; 4 - версия автора сделана
-поверх нашей сборки: правки автора в пункте 3 и после него сборка не сохранит - сверить и запустить с --accept-base;
+поверх нашей сборки: правки автора в пункте 3 и после него сборка не сохранит - сверить и запустить с --accept-base
+(основа и BASE.json до этого не меняются, --check тоже возвращает 3 или 4);
 5 - ветки разошлись (свои коммиты не отправлены, у автора новые): сказать пользователю, с его согласия - --rebase;
 6 - неоднозначный коммит (см. выше).
 """
+import io
 import json
 import os
+import re
 import subprocess
 import sys
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCX = 'Никитин_Д.Р._КР_вариант10_испр.docx'
 BASE = os.path.join(ROOT, 'source', 'КР_база_автора.docx')
 META = os.path.join(ROOT, 'source', 'BASE.json')
 INFRA = ('calc/', 'docs/', 'review/', 'tools/')
+CLAUDE_SIGN = re.compile(r'^Claude\b[^<]*<noreply@anthropic\.com>$')
 
 
 def git(*args, binary=False, check=True):
@@ -43,7 +49,7 @@ def author_commit():
               '--', DOCX)
     for line in log.splitlines():
         h, name, date, subj, co = (line.split('\t') + [''])[:5]
-        signed = 'claude' in co.lower()
+        signed = any(CLAUDE_SIGN.match(e.strip()) for e in co.split(';'))
         infra = any(f.startswith(INFRA) for f in git('show', '--name-only', '--format=', h).splitlines())
         if signed and infra:
             continue                                  # своя сборка
@@ -57,6 +63,16 @@ def author_commit():
 
 def file_blob(path):
     return git('hash-object', '--', path)
+
+
+def over_build(data):
+    """Версия автора сделана поверх нашей сборки: в ней закладки _Toc9009…, их ставит calc/build_docx.py."""
+    return b'_Toc9009' in zipfile.ZipFile(io.BytesIO(data)).read('word/document.xml')
+
+
+OVER_MSG = ('ВНИМАНИЕ: версия автора сделана поверх нашей сборки. Сверьте пункт 3, заключение и источники этой версии с '
+            'calc/build_docx.py до пересборки: правки автора в них сборка не сохранит. Основа и BASE.json не обновлены. '
+            'После сверки - python tools/sync_base.py --accept-base.')
 
 
 def conflicts(stash_before):
@@ -84,7 +100,12 @@ def main():
           f'{info["commit"][:7]} {info["date"]} «{info["subject"]}»' + (' (НОВАЯ)' if new_base else '') +
           ('' if base_ok else '; основа source/КР_база_автора.docx отсутствует или не совпадает с ней'))
     if check:
-        return 3 if (behind or new_base or not base_ok) else 0
+        if behind or new_base or not base_ok:
+            return 3
+        if over_build(open(BASE, 'rb').read()) and old.get('accepted_over_build') != info['commit']:
+            print(OVER_MSG)
+            return 4
+        return 0
     stash_before = len(git('stash', 'list').splitlines())
     if behind and ahead and '--rebase' not in sys.argv:
         print('ветки разошлись: свои коммиты не отправлены, у автора новые. Сказать пользователю; с его согласия - '
@@ -108,20 +129,20 @@ def main():
         return 2
     os.makedirs(os.path.dirname(BASE), exist_ok=True)
     data = git('show', f'{info["commit"]}:{DOCX}', binary=True)
+    # автор правил поверх нашей сборки: сборка заменит пункт 3 и всё после него, правки автора там пропадут. Кандидат
+    # проверяется до записи: пока сверки нет, основа и BASE.json старые, и --check не сообщит об успехе
+    over = over_build(data)
+    if over and '--accept-base' not in sys.argv and old.get('accepted_over_build') != info['commit']:
+        print(OVER_MSG)
+        return 4
     if not base_ok:                                   # время файла - признак свежести сборки: без нужды не трогать
         with open(BASE, 'wb') as f:
             f.write(data)
+    if over:
+        info['accepted_over_build'] = info['commit']
     with open(META, 'w', encoding='utf-8') as f:
         json.dump(info, f, ensure_ascii=False, indent=1)
     print(f'основа сборки: {os.path.relpath(BASE, ROOT)} <- {info["commit"][:7]}')
-    # автор правил поверх нашей сборки (в базе - закладки _Toc9009…, их ставит calc/build_docx.py): сборка заменит пункт 3
-    # и всё после него, и правки автора там пропадут - сверить вручную
-    import zipfile
-    if b'_Toc9009' in zipfile.ZipFile(BASE).read('word/document.xml') and '--accept-base' not in sys.argv:
-        print('ВНИМАНИЕ: версия автора сделана поверх нашей сборки. Сверьте пункт 3, заключение и источники базы с '
-              'calc/build_docx.py до пересборки: правки автора в них сборка не сохранит. После сверки - '
-              'python tools/sync_base.py --accept-base.')
-        return 4
     return 0
 
 

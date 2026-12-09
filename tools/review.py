@@ -31,7 +31,7 @@ REVIEW = os.path.join(ROOT, 'review')
 CODEX_MODEL = 'gpt-6.2-astra'
 AGY_MODEL = 'gemini-4-neon-{effort}'
 AGY_LIMIT = 30000
-CMDLINE_LIMIT = 32000                 # CreateProcess: 32 767 знаков на всю командную строку
+CMDLINE_LIMIT = 32000                 # CreateProcess: 32 767 единиц UTF-16 на всю командную строку с нулём в конце
 AGY_TRIES, AGY_PAUSE = 3, 60
 REGION = 'Eligibility check failed'
 # Журналы кругов p3_r1-noai_r2: чтение через Get-Content давало кракозябры - PowerShell 5.1 выводит текст в кодировке
@@ -69,8 +69,23 @@ def settle(who, name, ok, answer_tmp, log_tmp):
     попытки -> <кто>_<имя>.fail.log, временный ответ удаляется. Возвращает путь журнала."""
     out, log = os.path.join(REVIEW, f'{who}_{name}.md'), os.path.join(REVIEW, f'{who}_{name}.log')
     if ok:
+        # пара заменяется целиком: не удалась вторая замена - ответ возвращается к прежнему
+        bak = out + f'.{os.getpid()}.bak'
+        had = os.path.exists(out)
+        if had:
+            shutil.copy2(out, bak)
         os.replace(answer_tmp, out)
-        os.replace(log_tmp, log)
+        try:
+            os.replace(log_tmp, log)
+        except OSError:
+            if had:
+                os.replace(bak, out)
+            else:
+                os.remove(out)
+            raise
+        finally:
+            if os.path.exists(bak):
+                os.remove(bak)
         return log
     fail = os.path.join(REVIEW, f'{who}_{name}.fail.log')
     os.replace(log_tmp, fail)
@@ -82,7 +97,7 @@ def settle(who, name, ok, answer_tmp, log_tmp):
 def run_codex(name, effort, dry, status, images=False):
     prompt = os.path.join(REVIEW, f'prompt_{name}.md')
     out = os.path.join(REVIEW, f'codex_{name}.md')
-    tmp, log_tmp = out + '.tmp', os.path.join(REVIEW, f'codex_{name}.log.tmp')
+    tmp, log_tmp = out + f'.{os.getpid()}.tmp', os.path.join(REVIEW, f'codex_{name}.log.{os.getpid()}.tmp')
     cmd = codex_cmd(name, effort, tmp, images)
     if dry:
         print('Codex:', ' '.join(rel(c) if os.path.isabs(c) and c.startswith(ROOT) else c for c in cmd), '<', rel(prompt))
@@ -91,11 +106,16 @@ def run_codex(name, effort, dry, status, images=False):
     text = open(prompt, encoding='utf-8').read() + CODEX_HINT
     if os.path.exists(tmp):
         os.remove(tmp)
+    code = None
     with open(log_tmp, 'wb') as flog:
-        r = subprocess.run(cmd, cwd=ROOT, input=text.encode('utf-8'), stdout=flog, stderr=subprocess.STDOUT)
-    ok = r.returncode == 0 and os.path.exists(tmp) and os.path.getsize(tmp) > 0
+        try:
+            code = subprocess.run(cmd, cwd=ROOT, input=text.encode('utf-8'), stdout=flog,
+                                  stderr=subprocess.STDOUT).returncode
+        except OSError as e:                         # запуск не удался: причина - в журнал неудачной попытки
+            flog.write(f'--- сбой запуска: {e!r}\n'.encode('utf-8'))
+    ok = code == 0 and os.path.exists(tmp) and os.path.getsize(tmp) > 0
     log = settle('codex', name, ok, tmp, log_tmp)
-    status['codex'] = (f'ответ {rel(out)}' if ok else f'НЕТ ОТВЕТА (код {r.returncode}), журнал {rel(log)}') + \
+    status['codex'] = (f'ответ {rel(out)}' if ok else f'НЕТ ОТВЕТА (код {code}), журнал {rel(log)}') + \
         f', {time.time() - t0:.0f} с'
 
 
@@ -113,7 +133,7 @@ def agy_cmd(name, effort):
     if exe.lower().endswith(('.cmd', '.bat')):
         raise SystemExit(f'agy запускается через {exe}: предел cmd.exe - 8191 знак, промпт не поместится')
     cmd = [exe, '--model', AGY_MODEL.format(effort=effort), '--mode', 'plan', '--print-timeout', '0', '-p', text]
-    n = len(subprocess.list2cmdline(cmd))
+    n = len(subprocess.list2cmdline(cmd).encode('utf-16-le')) // 2 + 1        # единицы UTF-16 и нуль в конце
     if n > CMDLINE_LIMIT:
         raise SystemExit(f'командная строка Antigravity {n} знаков > {CMDLINE_LIMIT} (с экранированием кавычек)')
     return cmd, prompt, text
@@ -122,7 +142,7 @@ def agy_cmd(name, effort):
 def run_agy(name, effort, dry, status):
     cmd, prompt, text = agy_cmd(name, effort)
     out = os.path.join(REVIEW, f'agy_{name}.md')
-    tmp, log_tmp = out + '.tmp', os.path.join(REVIEW, f'agy_{name}.log.tmp')
+    tmp, log_tmp = out + f'.{os.getpid()}.tmp', os.path.join(REVIEW, f'agy_{name}.log.{os.getpid()}.tmp')
     if dry:
         print('Antigravity:', ' '.join(cmd[:-1]), f'<текст {rel(prompt)}, {len(text)} знаков>')
         return
@@ -130,7 +150,12 @@ def run_agy(name, effort, dry, status):
     ok = False
     with open(log_tmp, 'w', encoding='utf-8') as flog:
         for k in range(1, AGY_TRIES + 1):
-            r = subprocess.run(cmd, cwd=ROOT, capture_output=True)
+            try:
+                r = subprocess.run(cmd, cwd=ROOT, capture_output=True)
+            except OSError as e:                     # запуск не удался: причина - в журнал неудачной попытки
+                flog.write(f'--- попытка {k}: сбой запуска {e!r}\n')
+                so, se, r = '', repr(e), subprocess.CompletedProcess(cmd, None)
+                break
             so = r.stdout.decode('utf-8', 'replace')
             se = r.stderr.decode('utf-8', 'replace')
             flog.write(f'--- попытка {k}: код {r.returncode}\n--- stderr\n{se}\n--- stdout\n{so}\n')

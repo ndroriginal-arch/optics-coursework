@@ -7,7 +7,8 @@ python tools/check_all.py [--no-git]
 2. calc/optics.py: пересчёт results.json; контрольные равенства results.json["checks"] выполнены.
 3. calc/audit_p12.py: числа пунктов 1-2 базы автора = расчёт.
 4. Документ свежий: чистовик и черновик новее results.json, базы автора, рисунков и скриптов сборки; рисунки пункта 3 -
-   ровно FIGS (рисунок 10 и другие лишние файлы figNN.png - ошибка).
+   ровно FIGS (рисунок 10 и другие лишние файлы figNN.png - ошибка) и совпадают с построенными заново
+   (calc/figures.py --check: правка figures.py или results.json без перестроения рисунков - ошибка).
 5. calc/check_docx.py --require-render: нумерация, ссылки, числа пункта 3, пометки, дампы, рендер (нет свежего рендера -
    ошибка).
 6. tools/ai_markers.py --strict: в варианте «без ИИ» нет сильных признаков ИИ-текста (docs/ai_markers.md).
@@ -74,7 +75,9 @@ def main():
     step('документ собран после последних изменений', not stale,
          f'устарели {stale} (новее: {os.path.relpath(newest, ROOT)}) - python calc/build_docx.py --all' if stale else '')
     figs = sorted(os.path.basename(p) for p in glob.glob(os.path.join(ROOT, 'figures', 'fig*.png')))
-    step('рисунки пункта 3', figs == FIGS, '' if figs == FIGS else f'есть {figs}, нужны {FIGS}')
+    code, out = run(['calc/figures.py', '--check'])     # рисунки построены текущими figures.py и results.json
+    step('рисунки пункта 3', figs == FIGS and code == 0,
+         (out.splitlines()[-1] if out else '') if figs == FIGS else f'есть {figs}, нужны {FIGS}')
     # 5
     code, out = run(['calc/check_docx.py', '--require-render'])
     step('документ: нумерация, ссылки, числа, пометки, рендер', code == 0, out.splitlines()[-1] if out else '')
