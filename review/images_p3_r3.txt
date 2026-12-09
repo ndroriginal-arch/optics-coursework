@@ -1,0 +1,2 @@
+# Картинки для Codex, круг 3
+review/inputs/pages/p40.png
