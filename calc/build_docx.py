@@ -1240,7 +1240,7 @@ def publish(plan):
     затирает), пути - в сообщении об ошибке; вернуть файл по этому пути - вручную. Одновременные
     сборки не предусмотрены (сборку запускает один исполнитель по очереди), блокировки нет."""
     backups, replaced, keep = [], [], set()
-    tag = time.strftime('%Y%m%d-%H%M%S') + f'-{os.getpid()}'    # копии каждой попытки - под своими именами: повтор
+    tag = f'{time.time_ns()}-{os.getpid()}'                    # копии каждой попытки - под своими именами: повтор
     try:                                                       # сборки не затирает копию, оставленную прошлым сбоем
         for k, (src, dst) in enumerate(plan):
             bak = os.path.join(STAGE, f'bak{tag}-{k}_' + os.path.basename(dst)) if os.path.exists(dst) else None

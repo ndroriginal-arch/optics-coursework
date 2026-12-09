@@ -172,7 +172,8 @@ def main():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     open(OUT, 'w', encoding='utf-8').write('\n'.join(report) + '\n')
     print('\n'.join(r for r in report if r.startswith('!!')) or 'расхождений нет')
-    print(f'проверено значений: {len(report) - 2}, расхождений: {bad} -> {os.path.relpath(OUT, ROOT)}')
+    print(f'проверок: {len(report) - 2} (числа и записи элементов (23)), расхождений: {bad} -> '
+          f'{os.path.relpath(OUT, ROOT)}')
     return 1 if bad else 0
 
 

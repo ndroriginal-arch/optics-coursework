@@ -7,7 +7,8 @@ python calc/check_docx.py [чистовик.docx] [--draft черновик.docx
 - нумерацию рисунков, таблиц, формул: сквозная, без пропусков и повторов; последние номера = последние номера пунктов 1-2
   базы автора + объекты пункта 3 (P3_COUNT); рисунков и таблиц столько же, сколько подписей;
 - ссылку в тексте на каждый рисунок и таблицу - до самого объекта (ссылки, которые ставят правки аудита, - ошибка);
-- рисунки - целая картинка PNG или JPEG (декодер Pillow) со связью вида image; рисунки пункта 3 - по порядку
+- картинки (в абзацах рисунков и в любом другом месте тела) - PNG или JPEG со связью вида image, Pillow: verify (у PNG -
+  структура и контрольные суммы) и загрузка пикселей; подпись рисунка - сразу под абзацем с картинкой; рисунки пункта 3 - по порядку
   побайтно равны figures/fig*.png; матрицы формул - в круглых скобках, как у автора; в теле документа - только
   абзацы и таблицы (блок другого вида дамп не показывает);
 - пункт 3 и заключение (p3_numbers): формулы (27)-(49) - все числа по порядку и со знаком против calc/results.json,
@@ -72,12 +73,15 @@ def formula_widths(odt):
     T = '{urn:oasis:names:tc:opendocument:xmlns:table:1.0}'
     root = etree.fromstring(zipfile.ZipFile(odt).read('content.xml'))
     errs, warns = [], []
+    measured = 0
     for fr in root.iter(D + 'frame'):
         if fr.find(D + 'object') is None:
             continue
         m = re.fullmatch(r'([\d.]+)(cm|mm|in|pt)', fr.get(S + 'width') or '')
         if not m:
+            errs.append(f'объект формулы без распознанной ширины в ODT: «{fr.get(S + "width")}» - ширина не проверена')
             continue
+        measured += 1
         wcm = float(m.group(1)) * CM[m.group(2)]
         cell = next((a for a in fr.iterancestors() if a.tag == T + 'table-cell'), None)
         if cell is None:
@@ -94,6 +98,8 @@ def formula_widths(odt):
             errs.append(f'{where}: ширина {wcm:.2f} см больше {limit:.2f} см - обрезается, разбить на строки')
         elif wcm > limit - 0.6:
             warns.append(f'{where}: ширина {wcm:.2f} см при пределе {limit:.2f} см - впритык')
+    if not measured:
+        errs.append('в ODT-рендере не измерено ни одной формулы - ширина не проверена')
     return errs, warns
 
 
@@ -317,13 +323,18 @@ def _value(seg):
     if re.search(r'[^\d,\s()\[\]+\-·/]', s):
         return BAD
     if re.fullmatch(r'-?\d+(?:,\d+)?', s):
-        return np.array([float(s.replace(',', '.'))]), np.array([len(s.split(',')[1]) if ',' in s else 0])
+        v = np.array([float(s.replace(',', '.'))])
+        return (v, np.array([len(s.split(',')[1]) if ',' in s else 0])) if np.all(np.isfinite(v)) else BAD
     m = re.fullmatch(r'\[\[([^\[\]]*)\], \[([^\[\]]*)\]\]', s)
     if m:
-        cells = [c.strip() for row in m.groups() for c in row.split(', ')]
-        if len(cells) == 4 and all(re.fullmatch(r'-?\d+(?:,\d+)?', c) for c in cells):
-            return (np.array([float(c.replace(',', '.')) for c in cells]),
-                    np.array([len(c.split(',')[1]) if ',' in c else 0 for c in cells]))
+        rows = [[c.strip() for c in row.split(', ')] for row in m.groups()]
+        cells = [c for row in rows for c in row]
+        if all(re.fullmatch(r'-?\d+(?:,\d+)?', c) for c in cells):
+            if [len(r) for r in rows] != [2, 2]:
+                return BAD
+            v = np.array([float(c.replace(',', '.')) for c in cells])
+            return (v, np.array([len(c.split(',')[1]) if ',' in c else 0 for c in cells])) \
+                if np.all(np.isfinite(v)) else BAD
     e = re.sub(r'(\d),(\d)', r'\1.\2', s).replace('·', '*').replace(']][[', ']]@[[')
     e = re.sub(r'\[\[[^\[\]]*\], \[[^\[\]]*\]\]', lambda x: 'A(' + x.group(0) + ')', e)
     if re.search(r'[^\d.\s()\[\]+\-*/@A,]', e) or re.search(r'\*\*|//|\*\s*\*|/\s*/', e):
@@ -383,16 +394,16 @@ def arith(t):
 
 
 def section_lines(lines, i3):
-    """Строки пункта 3 и заключения по подразделам: {начало заголовка: [строки без формульных и обычных таблиц]};
-    заголовок - до следующего заголовка любого уровня. Пометки «[уч. …]» убраны."""
+    """Строки пункта 3 и заключения по подразделам: [(заголовок, [строки без формульных и обычных таблиц])] - все
+    вхождения по порядку, повтор заголовка - отдельный элемент; заголовок - до следующего заголовка любого уровня.
+    Пометки «[уч. …]» убраны."""
     iz = next((i for i, l in enumerate(lines) if l.startswith('<1> Список')), len(lines))
-    out, cur = {}, None
+    out = []
     for l in lines[i3:iz]:
         if l.startswith(('<1> ', '<2> ')):
-            cur = l
-            out[cur] = []
-        elif cur is not None and not l.startswith(('    ФОРМУЛА:', '  | ', '[ТАБЛИЦА:')):
-            out[cur].append(re.sub(r'\s*\[уч\.[^\]]*\]', '', l))
+            out.append((l, []))
+        elif out and not l.startswith(('    ФОРМУЛА:', '  | ', '[ТАБЛИЦА:')):
+            out[-1][1].append(re.sub(r'\s*\[уч\.[^\]]*\]', '', l))
     return out
 
 
@@ -438,17 +449,17 @@ def p3_numbers(lines, i3, plain=None, ends=None):
             errs.append(f'таблица {n}, строка {j + 1} (с шапкой): {rows[j] if j < len(rows) else "нет"} вместо '
                         f'{want[j] if j < len(want) else "нет"} (строк {len(rows)} при {len(want)} ожидаемых)')
     secs = section_lines(lines, i3)
-    if list(secs) != heads:
-        have_h, j = list(secs), 0
+    have_h = [h for h, _ in secs]
+    if have_h != heads:
         j = next((i for i, (a, b) in enumerate(zip(have_h, heads)) if a != b), min(len(have_h), len(heads)))
         errs.append(f'заголовки пункта 3 и заключения: № {j + 1} - «{have_h[j] if j < len(have_h) else "нет"}» вместо '
                     f'«{heads[j] if j < len(heads) else "нет"}» ({len(have_h)} при {len(heads)} ожидаемых)')
     for head, want in inline.items():
-        found = [h for h in secs if h.startswith(head)]
+        found = [b for h, b in secs if h.startswith(head)]
         if len(found) != 1:
             errs.append(f'подраздел «{head.strip()}»: найдено {len(found)}')
             continue
-        body = secs[found[0]]
+        body = found[0]
         # числовые формулы - во всех строках подраздела, включая подписи
         have = [f for l in body for f in re.findall(r'«([^»]*)»', l) if re.search(r'\d', unindex(f))]
         if have != want:
@@ -470,11 +481,10 @@ def p3_numbers(lines, i3, plain=None, ends=None):
             errs.append(f'{head.strip()[4:]}: подпись № {j + 1} - «{caps[j] if j < len(caps) else "нет"}» вместо '
                         f'«{want_c[j] if j < len(want_c) else "нет"}»')
     # обычный текст (вне формул и подписей): десятичных чисел нет - все величины записаны формулами и сверены выше
-    plain_text = '\n'.join(re.sub(r'«[^»]*»', ' ', l) for b in secs.values() for l in b
+    plain_text = '\n'.join(re.sub(r'«[^»]*»', ' ', l) for _, b in secs for l in b
                             if not l.startswith(('<FigCaption>', '<TabCaption>')))
-    for t in toks(plain_text):
-        if ',' in t:
-            errs.append(f'десятичное число {t} в обычном тексте пункта 3 или заключения (величина - только формулой)')
+    for t in re.findall(r'\d+,\d+', plain_text):         # и «Ø7,2»: число, приклеенное к букве, тоже число
+        errs.append(f'десятичное число {t} в обычном тексте пункта 3 или заключения (величина - только формулой)')
     # десятичная точка в тексте: «7.9», «(7.2 мм)» - ошибка; ссылки «п. 3.2», «§ 5.2», «рис. 5.6» и номер формулы в
     # скобках целиком «(5.1)» - нет
     for m in re.finditer(r'(?<![\d,.])\d+\.\d+(?![\d])', plain_text):
@@ -504,7 +514,7 @@ def check(path, draft, noai=False, need_render=False):
         if seq != list(range(1, want[key] + 1)):
             errs.append(f'нумерация {name}: {seq[:3]}…{seq[-3:]} ({len(seq)} шт.), ожидались 1-{want[key]} подряд')
     npic, perr = pictures(path)
-    errs += perr + matrix_delims(path) + body_kinds(path) + p3_pictures(path)
+    errs += perr + matrix_delims(path) + body_kinds(path) + p3_pictures(path) + p3_quotes(path)
     ntab = sum(l.startswith('[ТАБЛИЦА:') for l in lines) - 1          # без таблицы титульного листа
     if npic != len(caps['Fig']):
         errs.append(f'рисунков {npic}, подписей рисунков {len(caps["Fig"])}')
@@ -525,7 +535,13 @@ def check(path, draft, noai=False, need_render=False):
         for n in seq:
             r = re.compile(rf'{word}\w*\s+(?:\d+\s*(?:,|и)\s*)*{n}\b', re.I)
             first = next((i for i, l in enumerate(lines) if not l.startswith(skip) and r.search(l)), None)
-            obj = pos[(kind, n)] - (1 if kind == 'Fig' and lines[pos[(kind, n)] - 1].startswith('<Picture>') else 0)
+            obj = pos[(kind, n)]
+            if kind == 'Fig':          # рисунок - абзац с картинкой, подпись - сразу под ним
+                if lines[obj - 1].startswith('<Picture>'):
+                    obj -= 1
+                else:
+                    errs.append(f'рисунок {n}: подпись не сразу под абзацем с картинкой')
+                    obj = next((i for i in range(obj - 1, -1, -1) if lines[i].startswith('<Picture>')), obj)
             what = f'{"рисунок" if kind == "Fig" else "таблицу"} {n}'
             if first is None:
                 errs.append(f'нет ссылки в тексте на {what}')
@@ -620,7 +636,8 @@ def check(path, draft, noai=False, need_render=False):
 
 def pictures(path):
     """Рисунки: абзацы стиля Picture, в которых есть картинка: связь вида image на файл внутри docx, тип содержимого
-    файла - image/*, сам файл - PNG или JPEG, который декодер (Pillow) открывает и загружает целиком."""
+    файла - image/*, сам файл - PNG или JPEG: Pillow проверяет его (verify; у PNG - структура и контрольные суммы
+    блоков) и загружает пиксели. Картинки вне абзацев рисунков (в любом месте тела документа) - те же требования."""
     import io
     import zipfile
     from PIL import Image
@@ -639,7 +656,13 @@ def pictures(path):
     over = {o.get('PartName').lstrip('/'): o.get('ContentType') for o in types.iter(CT + 'Override')}
     dflt = {d.get('Extension').lower(): d.get('ContentType') for d in types.iter(CT + 'Default')}
 
-    def image_ok(rid):
+    def image_ok(rid, _cache={}):
+        if rid in _cache:
+            return _cache[rid]
+        _cache[rid] = ok = _image_ok(rid)
+        return ok
+
+    def _image_ok(rid):
         r = rels.get(rid)
         if r is None or r.get('Type') != IMG or r.get('TargetMode') == 'External':
             return False
@@ -650,9 +673,12 @@ def pictures(path):
         ctype = over.get(f) or dflt.get(f.rsplit('.', 1)[-1].lower(), '')
         if not ctype.startswith('image/'):
             return False
+        data = z.read(f)
         try:
-            with Image.open(io.BytesIO(z.read(f))) as im:
+            with Image.open(io.BytesIO(data)) as im:          # структура и контрольные суммы (PNG - CRC блоков)
                 fmt = im.format
+                im.verify()
+            with Image.open(io.BytesIO(data)) as im:          # после verify() файл открывается заново: пиксели
                 im.load()
         except (OSError, ValueError, SyntaxError, EOFError):
             return False
@@ -667,6 +693,15 @@ def pictures(path):
         else:
             errs.append(f'абзац рисунка № {k + 1}: нет целой картинки PNG или JPEG со связью вида image '
                         f'({ids or "связей нет"})')
+    # картинки вне абзацев рисунков (в любом абзаце и таблице тела документа) - те же требования
+    body = doc.find(W + 'body')
+    other = [i for el in body.iter(A + 'blip', V + 'imagedata')
+             for i in [el.get(RN + 'embed') if el.tag == A + 'blip' else el.get(RN + 'id')]
+             if not any(a.tag == W + 'p' and a.find(f'{W}pPr/{W}pStyle') is not None
+                        and a.find(f'{W}pPr/{W}pStyle').get(W + 'val') == 'Picture' for a in el.iterancestors())]
+    bad = [i for i in other if not image_ok(i)]
+    if bad:
+        errs.append(f'картинки вне абзацев рисунков без целого файла PNG или JPEG со связью вида image: {bad}')
     return good, errs
 
 
@@ -696,6 +731,29 @@ def p3_pictures(path):
         if len(ids) != 1 or part not in z.namelist() or z.read(part) != open(f, 'rb').read():
             errs.append(f'рисунок пункта 3 № {k}: картинка в docx не равна {os.path.relpath(f, ROOT)}')
     return errs
+
+
+def p3_quotes(path):
+    """Пункт 3 и заключение (от заголовка 1-го уровня «3 …» до «Список…»): в обычном тексте (узлы w:t, в том числе в
+    таблицах) нет кавычек «…» с цифрами. Дамп пишет формулу Word в «…», и числовая формула, замененная обычным текстом,
+    выглядела бы в дампе так же; кавычки без цифр («≈» в соглашении п. 3.1) - допустимы. -> список ошибок."""
+    import zipfile
+    from lxml import etree
+    from dump_docx import q, style_of
+    body = etree.fromstring(zipfile.ZipFile(path).read('word/document.xml')).find(q('w:body'))
+    on, seen, errs = False, False, []
+    for el in body:
+        if el.tag == q('w:p') and style_of(el) == '1':
+            t = ''.join(x.text or '' for x in el.iter(q('w:t')))
+            on = t.startswith('3 ') or (on and not t.startswith('Список'))
+            seen |= on
+        if not on:
+            continue
+        for p in ([el] if el.tag == q('w:p') else el.iter(q('w:p'))):
+            t = re.sub(r'\[уч\.[^\]]*\]', '', ''.join(x.text or '' for x in p.iter(q('w:t'))))
+            errs += [f'обычный текст «{m}» с цифрами в пункте 3 или заключении: формула должна быть объектом Word'
+                     for m in re.findall(r'«([^»]*\d[^»]*)»', t)]
+    return errs if seen else ['не найден заголовок 1-го уровня «3 …»: кавычки пункта 3 не проверены']
 
 
 def body_kinds(path):
@@ -808,8 +866,8 @@ def same_formulas(final, noai):
         for p in doc.iter(q('w:p')):
             if any(a.tag == q('w:tbl') for a in p.iterancestors()):
                 continue
-            t = ''.join(x.text or '' for x in p.iter(q('w:t')))
-            out += [n for n in toks(t.translate(plain)) if ',' in n]
+            t = ''.join(x.text or '' for x in p.iter(q('w:t'))).translate(plain).replace('−', '-')
+            out += re.findall(r'(?<![\d,])-?\d+,\d+', t)      # проза: «-0,125» - отрицательное и после слова
         return out
     na, nb = text_numbers(final), text_numbers(noai)
     if na != nb:
