@@ -54,9 +54,12 @@ calc/                                   optics.py (все расчёты -> resu
                                         (сборка документа), omml.py (формулы Word), dump_docx.py, check_docx.py
 figures/                                рисунки пункта 3 (PNG, 200 dpi) - пересоздаются figures.py
 output/                                 черновик с пометками для ревьюеров, PDF-рендеры, текстовые дампы
-review/                                 промпты, ответы Codex и Antigravity, протокол ревью (review_p3.md), inputs/
-docs/                                   analysis (этап 1), audit_p1_p2 (этап 2), backlog, decisions, technique, планы
-tools/                                  sync_base.py (база автора из git), review.py (запуск ревьюеров), check_all.py
+review/                                 промпты, ответы Codex и Antigravity, протоколы ревью (review_p3.md - пункт 3 и
+                                        аудит, review_noai.md - вариант «без ИИ»), inputs/
+docs/                                   analysis (этап 1), audit_p1_p2 (этап 2), ai_markers (признаки ИИ-текста),
+                                        razbor_nomera (номера разбора автора к защите), backlog, decisions, technique, планы
+tools/                                  sync_base.py (база автора из git), review.py (запуск ревьюеров), check_all.py,
+                                        ai_markers.py (сканер признаков ИИ-текста)
                                         (все проверки)
 ai-clone/feedback/                      как работать с пользователем
 retrospectives/                         рефлексии сессий

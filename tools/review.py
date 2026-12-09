@@ -5,7 +5,8 @@ python tools/review.py --who codex|agy|both --name <имя> [--effort xhigh|high
 
 Codex:       промпт review/prompt_<имя>.md -> stdin; рабочая папка - корень проекта (Codex сам читает файлы, песочница
              read-only); картинки - review/images_<имя>.txt (по пути в строке, если файл есть) -> -i;
-             ответ -> review/codex_<имя>.md, журнал -> review/codex_<имя>.log.
+             ответ -> review/codex_<имя>.md, журнал -> review/codex_<имя>.log. К промпту дописывается CODEX_HINT:
+             как читать UTF-8 в PowerShell 5.1 (без него Codex первым чтением получает кракозябры и тратит команды).
 Antigravity: промпт review/prompt_agy_<имя>.md (если есть, иначе review/prompt_<имя>.md, не длиннее 30 000 знаков - предел
              командной строки Windows) -> agy --mode plan -p; ответ -> review/agy_<имя>.md, журнал -> review/agy_<имя>.log.
              «Eligibility check failed» (регион) - до 3 попыток с паузой 60 с, без смены условий; затем статус как есть.
@@ -28,6 +29,11 @@ AGY_MODEL = 'gemini-4-neon-{effort}'
 AGY_LIMIT = 30000
 AGY_TRIES, AGY_PAUSE = 3, 60
 REGION = 'Eligibility check failed'
+# Журналы кругов p3_r1-noai_r2: первое чтение файла через Get-Content давало кракозябры (вывод консоли не в UTF-8),
+# Codex повторял чтение с другой кодировкой. Подсказка экономит эти повторы.
+CODEX_HINT = ('\n\nТехническое: файлы проекта - в UTF-8. В PowerShell 5.1 перед чтением выполни '
+              '`[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)` и читай '
+              '`Get-Content -Raw -Encoding utf8 <файл>`; можно `python -X utf8`.\n')
 
 
 def rel(p):
@@ -58,8 +64,9 @@ def run_codex(name, effort, dry, status):
         print('Codex:', ' '.join(rel(c) if os.path.isabs(c) and c.startswith(ROOT) else c for c in cmd), '<', rel(prompt))
         return
     t0 = time.time()
-    with open(prompt, 'rb') as fin, open(log, 'wb') as flog:
-        r = subprocess.run(cmd, cwd=ROOT, stdin=fin, stdout=flog, stderr=subprocess.STDOUT)
+    text = open(prompt, encoding='utf-8').read() + CODEX_HINT
+    with open(log, 'wb') as flog:
+        r = subprocess.run(cmd, cwd=ROOT, input=text.encode('utf-8'), stdout=flog, stderr=subprocess.STDOUT)
     ok = r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 0
     status['codex'] = (f'ответ {rel(out)}' if ok else f'НЕТ ОТВЕТА (код {r.returncode}), журнал {rel(log)}') + \
         f', {time.time() - t0:.0f} с'

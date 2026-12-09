@@ -10,9 +10,13 @@
 - LibreOffice 26.8 - `C:\Program Files\LibreOffice\program\soffice.com`: рендер docx -> PDF для проверки вёрстки. Вёрстка
   LibreOffice близка к Word, но не равна ей (переносы страниц, ширина формул) - номера страниц в содержании проверять в Word.
 - Codex CLI 0.170.0 - `C:\Users\Administrator\AppData\Roaming\npm\codex.cmd`; модель `gpt-6.2-astra`; тест 2026-12-09 - ответ получен.
+  Codex читает файлы через PowerShell 5.1, вывод консоли которого не в UTF-8: без подсказки первое чтение даёт кракозябры
+  (журналы кругов 2026-12-09); `tools/review.py` дописывает к промпту `CODEX_HINT`.
 - Antigravity CLI 1.5.25 - `C:\Users\Administrator\AppData\Local\agy\bin\agy.exe`; модели `gemini-4-neon-xhigh`,
   `gemini-4-neon-high`. 2026-12-09: первый тест - ответ получен, следующие - «Eligibility check failed … not currently
-  available in your location». Доступ плавает; ограничение не обходится, статус ревью записывается как есть.
+  available in your location». После входа пользователя круги ревью p3_r1-r3 и noai_r1-r3 (2026-12-09) - ответ с первой
+  попытки. Доступ может плавать; ограничение не обходится, статус ревью записывается как есть. В режиме `-p` инструменты
+  запрещены (запрос разрешения автоматически отклоняется): материал - в тексте промпта.
 - Gemini CLI 0.72.0 (`gemini`) - 2026-12-09: «This client is no longer supported for Gemini Code Assist for individuals»;
   не используется (решение пользователя: Antigravity CLI).
 - git 2.56, gh (вошёл пользователь, учётная запись этой машины); `pdftotext` - Git Bash `/ucrt64/bin` (учебник - скан, текста

@@ -22,6 +22,10 @@
 ## Рецензенты
 - Gemini CLI 0.72.0: «This client is no longer supported…» - не использовать (2026-12-09).
 - Antigravity: «Eligibility check failed … not currently available in your location» плавает - повтор с паузой, не обход.
+- Antigravity в режиме `-p` не может спросить разрешение на инструмент и получает отказ: материал - в тексте промпта,
+  инструменты в промпте запрещены.
+- Codex читает файлы через PowerShell 5.1: без `[Console]::OutputEncoding = UTF8` первое чтение - кракозябры. Подсказка
+  дописывается к промпту (`CODEX_HINT` в `tools/review.py`).
 - Codex `exec` пишет ответ в `-o <файл>`, журнал - в stdout; код 0 и непустой файл - успех.
 
 ## Документ Word
