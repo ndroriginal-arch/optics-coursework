@@ -8,13 +8,14 @@ python calc/check_docx.py [чистовик.docx] [--draft черновик.docx
   базы автора + объекты пункта 3 (P3_COUNT); рисунков и таблиц столько же, сколько подписей;
 - ссылку в тексте на каждый рисунок и таблицу (нет ссылки - ошибка); первая ссылка - строго до объекта: рисунок -
   абзац с картинкой, таблица - подпись (поздняя ссылка в пункте 3 и среди ссылок правок аудита - ошибка, в остальном
-  тексте автора - предупреждение); подпись рисунка - следующий элемент тела после абзаца с картинкой, подпись
-  таблицы - прямо над таблицей (по XML);
+  тексте автора - предупреждение; номер - целиком: «рисунок 5.1» - не ссылка на рисунок 5); подпись рисунка -
+  следующий элемент тела после абзаца с картинкой, подпись таблицы - прямо над таблицей данных (по XML);
 - картинки (a:blip и v:imagedata; в абзаце рисунка - ровно одна; и в любом другом месте тела) - PNG или JPEG со связью
   вида image: Pillow открывает (verify) и загружает; у PNG - CRC каждого блока, IEND последний; рисунки пункта 3 - по
   порядку побайтно равны figures/fig*.png; матрицы формул - в круглых скобках, как у автора; в теле документа - только
-  абзацы и таблицы (блок другого вида дамп не показывает), нигде нет скрытого текста, исправлений, надписей, вложенных
-  документов, объектов OLE и элементов управления содержимым;
+  абзацы и таблицы (блок другого вида дамп не показывает); ни в одной части word/*.xml нет скрытого текста,
+  исправлений, скрытых строк, надписей, вложенных документов, объектов OLE и элементов управления содержимым; в тексте
+  нет ссылок на сноски и комментариев; поля - только содержание (TOC, PAGEREF) и номер страницы в колонтитуле (PAGE);
 - пункт 3 и заключение (p3_numbers): формулы (27)-(49) - все числа по порядку и со знаком против calc/results.json,
   запись без чисел против утверждённой (calc/p3_formulas.txt), арифметика цепочек «=» и «≈» по показанным числам
   (соглашение п. 3.1); таблицы 7-9 - целиком, с шапкой, без объединённых ячеек (по XML); заголовки - полный перечень; подписи рисунков и таблиц -
@@ -25,9 +26,9 @@ python calc/check_docx.py [чистовик.docx] [--draft черновик.docx
 - десятичная запятая в пункте 3 (точка в формуле - ошибка, в тексте - если это не ссылка вида «п. 3.2», «(5.1)»);
   во всём документе нет длинного и короткого тире (правило дефиса, CLAUDE.md);
   содержание - строки на все заголовки;
-- рендер: в PDF нет «¿» (ошибка формулы); в ODT-рендере объектов формул столько же, сколько формул Word, и ни одна не
-  шире полосы набора или своей ячейки (LibreOffice обрезает такие формулы, в PDF это не видно по тексту); с
-  --require-render нет рендера или он старше документа - ошибка, без ключа - предупреждение;
+- рендер: в PDF нет «¿» (ошибка формулы); в ODT-рендере каждый встроенный объект - формула (MathML), их столько же,
+  сколько формул Word, и ни одна не шире полосы набора или своей ячейки (LibreOffice обрезает такие формулы, в PDF
+  это не видно по тексту); с --require-render нет рендера или он старше документа - ошибка, без ключа - предупреждение;
 - текстовые дампы output/*_дамп.txt (их получают рецензенты) - от текущих документов;
 - в варианте «без ИИ» формулы (канонический XML всех формул Word), таблицы и десятичные числа с запятой обычного текста
   те же, что в чистовике (кроме знака в конце формулы из NOAI_EDITS formula_end).
@@ -67,11 +68,12 @@ def sv(x, n):
 
 
 def formula_widths(odt, expected=None):
-    """Ширина формул по раскладке LibreOffice: размер объекта формулы (svg:width) в ODT-рендере. Объектов формул -
-    expected (столько, сколько формул Word в docx), у каждого распознана ширина; формула в тексте не шире полосы набора;
-    формула в ячейке любой таблицы - не шире ячейки (сумма ширин её столбцов минус внутренние поля), в формульной
-    таблице - и не шире CELL_CM; иначе - ошибка (LibreOffice обрезает формулу, Word переносит или выводит за поле).
-    Запас меньше 0,6 см до полосы набора или до CELL_CM - предупреждение."""
+    """Ширина формул по раскладке LibreOffice: размер объекта формулы (svg:width) в ODT-рендере. Каждый встроенный
+    объект - формула (по манифесту - вложение типа формулы, его content.xml - MathML), формул - expected (столько,
+    сколько формул Word в docx; поштучное соответствие не сверяется), у каждой распознана ширина; формула в тексте не
+    шире полосы набора; формула в ячейке любой таблицы - не шире ячейки (сумма ширин её столбцов минус внутренние поля,
+    каждое поле - своё, иначе общее), в формульной таблице - и не шире CELL_CM; иначе - ошибка (LibreOffice обрезает
+    формулу, Word переносит или выводит за поле). Запас меньше 0,6 см до полосы набора или до CELL_CM - предупреждение."""
     import zipfile
     from lxml import etree
     D = '{urn:oasis:names:tc:opendocument:xmlns:drawing:1.0}'
@@ -79,8 +81,26 @@ def formula_widths(odt, expected=None):
     T = '{urn:oasis:names:tc:opendocument:xmlns:table:1.0}'
     ST = '{urn:oasis:names:tc:opendocument:xmlns:style:1.0}'
     FO = '{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}'
-    root = etree.fromstring(zipfile.ZipFile(odt).read('content.xml'))
+    z = zipfile.ZipFile(odt)
+    root = etree.fromstring(z.read('content.xml'))
     styles = {st.get(ST + 'name'): st for st in root.iter(ST + 'style')}
+    MF = '{urn:oasis:names:tc:opendocument:xmlns:manifest:1.0}'
+    XL = '{http://www.w3.org/1999/xlink}'
+    FORMULA = 'application/vnd.oasis.opendocument.formula'
+    man = {e.get(MF + 'full-path'): e.get(MF + 'media-type')
+           for e in etree.fromstring(z.read('META-INF/manifest.xml')).iter(MF + 'file-entry')}
+
+    def kind(obj):
+        """Тип встроенного объекта: FORMULA, если по манифесту это вложение типа формулы и его content.xml - MathML."""
+        h = (obj.get(XL + 'href') or '').removeprefix('./').rstrip('/')
+        t = man.get(h + '/') if h else None
+        if t != FORMULA:
+            return t or 'без ссылки на вложение'
+        try:
+            ok = etree.fromstring(z.read(h + '/content.xml')).tag == '{http://www.w3.org/1998/Math/MathML}math'
+        except (KeyError, etree.XMLSyntaxError):
+            ok = False
+        return FORMULA if ok else 'формула без MathML'
 
     def length(v):
         m_ = re.fullmatch(r'([\d.]+)(cm|mm|in|pt)', v or '')
@@ -109,15 +129,22 @@ def formula_widths(odt, expected=None):
         if not span or None in span:
             return None
         name = cell.get(T + 'style-name')
-        pad = [length(prop(name, 'table-cell-properties', FO + k)) for k in ('padding-left', 'padding-right')]
-        if None in pad:
-            pad = [length(prop(name, 'table-cell-properties', FO + 'padding')) or 0.0] * 2
-        return sum(span) - sum(pad)
+        raw = {k: prop(name, 'table-cell-properties', FO + k) for k in ('padding', 'padding-left', 'padding-right')}
+        val = {k: length(v) for k, v in raw.items()}
+        if any(raw[k] is not None and val[k] is None for k in raw):
+            return None                               # поле задано, но не распознано
+        common = val['padding'] or 0.0                # каждая сторона - своё поле, иначе общее fo:padding, иначе 0
+        return sum(span) - sum(common if val[k] is None else val[k] for k in ('padding-left', 'padding-right'))
 
     errs, warns = [], []
     total = measured = 0
     for fr in root.iter(D + 'frame'):
-        if fr.find(D + 'object') is None:
+        objs = fr.findall(D + 'object')
+        if not objs:
+            continue
+        kinds = [kind(o) for o in objs]
+        if kinds != [FORMULA]:
+            errs.append(f'встроенный объект ODT - не одна формула: {kinds}')
             continue
         total += 1
         wcm = length(fr.get(S + 'width'))
@@ -153,7 +180,8 @@ def formula_widths(odt, expected=None):
     if not measured:
         errs.append('в ODT-рендере не измерено ни одной формулы - ширина не проверена')
     if expected is not None and total != expected:
-        errs.append(f'объектов формул в ODT-рендере {total}, формул Word в документе {expected} - перенесены не все')
+        errs.append(f'формул (вложений типа формулы с MathML) в ODT-рендере {total}, формул Word в документе '
+                    f'{expected} - перенесены не все')
     return errs, warns
 
 
@@ -588,7 +616,7 @@ def check(path, draft, noai=False, need_render=False):
     skip = ('<FigCaption>', '<TabCaption>', '<10>', '<20>')
     for kind, word, seq in (('Fig', 'рисун', caps['Fig']), ('Tab', 'таблиц', caps['Tab'])):
         for n in seq:
-            r = re.compile(rf'{word}\w*\s+(?:\d+\s*(?:,|и)\s*)*{n}\b', re.I)
+            r = re.compile(rf'{word}\w*\s+(?:\d+\s*(?:,|и)\s*)*{n}\b(?![.,]\d)', re.I)   # «5.1» - не номер 5
             first = next((i for i, l in enumerate(lines) if not l.startswith(skip) and r.search(l)), None)
             obj = pos[(kind, n)]
             if kind == 'Fig':          # рисунок - абзац с картинкой, подпись - сразу под ним
@@ -831,8 +859,8 @@ def p3_quotes(path):
 
 def caption_order(path):
     """Подпись рисунка - следующий элемент тела документа после абзаца с картинкой; подпись таблицы - элемент тела
-    прямо перед таблицей. По XML: дамп не показывает пустые абзацы Spacer, и пустой абзац между объектом и подписью в
-    нём не виден. -> список ошибок."""
+    прямо перед таблицей данных (не формульной: сетка не 8555 + 800). По XML: дамп не показывает пустые абзацы Spacer,
+    и пустой абзац между объектом и подписью в нём не виден. -> список ошибок."""
     import zipfile
     from lxml import etree
     from dump_docx import q, style_of
@@ -846,9 +874,11 @@ def caption_order(path):
                 errs.append(f'подпись «{t}» - не следующий элемент после абзаца с картинкой')
         if el.tag == q('w:p') and style_of(el) == 'TabCaption':
             nxt = els[i + 1] if i + 1 < len(els) else None
-            if nxt is None or nxt.tag != q('w:tbl'):
+            grid = ([g.get(q('w:w')) for g in nxt.iterfind(f"{q('w:tblGrid')}/{q('w:gridCol')}")]
+                    if nxt is not None and nxt.tag == q('w:tbl') else None)
+            if grid is None or grid == ['8555', '800']:          # 8555 + 800 - формульная таблица (как в дампе)
                 t = ''.join(x.text or '' for x in el.iter(q('w:t')))[:30]
-                errs.append(f'подпись «{t}» - не прямо над таблицей')
+                errs.append(f'подпись «{t}» - не прямо над таблицей данных')
     return errs
 
 
@@ -883,12 +913,46 @@ def p3_table_grid(path):
     return errs
 
 
+def field_kinds(root):
+    """Поля Word в части документа: {первое слово инструкции (TOC, PAGEREF, …): число}. Инструкция поля собирается из
+    всех w:instrText между fldChar begin и separate (или end), вложенные поля - стеком; w:fldSimple - по w:instr."""
+    from collections import Counter
+    from dump_docx import q
+    stack, kinds = [], Counter()
+
+    def first(s):
+        return (s.split() or [''])[0].upper()
+    for e in root.iter(q('w:fldChar'), q('w:instrText'), q('w:fldSimple')):
+        if e.tag == q('w:fldSimple'):
+            kinds[first(e.get(q('w:instr')) or '')] += 1
+        elif e.tag == q('w:instrText'):
+            if stack and stack[-1] is not None:
+                stack[-1] += e.text or ''
+            else:
+                kinds['(инструкция вне поля)'] += 1
+        else:
+            t = e.get(q('w:fldCharType'))
+            if t == 'begin':
+                stack.append('')
+            elif t == 'separate' and stack and stack[-1] is not None:
+                kinds[first(stack[-1])] += 1
+                stack[-1] = None
+            elif t == 'end' and stack:
+                top = stack.pop()
+                if top is not None:
+                    kinds[first(top)] += 1
+    return kinds
+
+
 def body_kinds(path):
     """В теле документа - только абзацы, таблицы и параметры раздела: блок другого вида (w:sdt и т. п.) дамп не
-    показывает, и проверки его бы не увидели. Нигде в документе нет того, что дамп показывает не так, как видит
-    читатель: скрытого текста (w:vanish, w:specVanish), исправлений (w:ins, w:del, w:moveFrom, w:moveTo), надписей
+    показывает, и проверки его бы не увидели. Ни в одной части word/*.xml пакета (тело, стили, нумерация, сноски,
+    колонтитулы, настройки) нет того, что дамп показывает не так, как видит читатель: скрытого текста (w:vanish,
+    w:specVanish), исправлений (w:ins, w:del, w:moveFrom, w:moveTo), скрытых строк таблиц (w:hidden), надписей
     (w:txbxContent), вложенных документов (w:altChunk), объектов OLE (w:object), элементов управления содержимым
-    (w:sdt). -> список ошибок."""
+    (w:sdt). В тексте нет ссылок на сноски и комментариев (их текст дамп не показывает). Поля: в тексте - только
+    содержание (TOC, PAGEREF), в колонтитулах - только номер страницы (PAGE), в других частях полей нет (дамп берёт
+    сохранённый результат поля, а Word при обновлении полей его пересчитает). -> список ошибок."""
     import zipfile
     from collections import Counter
     from lxml import etree
@@ -896,11 +960,26 @@ def body_kinds(path):
     body = etree.fromstring(zipfile.ZipFile(path).read('word/document.xml')).find(q('w:body'))
     other = Counter(etree.QName(e).localname for e in body if e.tag not in (q('w:p'), q('w:tbl'), q('w:sectPr')))
     errs = [f'в теле документа блоки, которых не видит дамп: {dict(other)}'] if other else []
-    special = Counter(etree.QName(e).localname for e in body.iter(*[q('w:' + t) for t in (
-        'vanish', 'specVanish', 'ins', 'del', 'moveFrom', 'moveTo', 'txbxContent', 'altChunk', 'object', 'sdt')]))
-    if special:
-        errs.append(f'в документе скрытый текст, исправления или вложения, которые дамп показывает не так, как видит '
-                    f'читатель: {dict(special)}')
+    z = zipfile.ZipFile(path)
+    special = [q('w:' + t) for t in ('vanish', 'specVanish', 'ins', 'del', 'moveFrom', 'moveTo', 'hidden',
+                                      'txbxContent', 'altChunk', 'object', 'sdt')]
+    notes = [q('w:' + t) for t in ('footnoteReference', 'endnoteReference', 'commentReference', 'commentRangeStart')]
+    for n in sorted(n for n in z.namelist() if n.startswith('word/') and n.endswith('.xml') and '/_rels/' not in n):
+        root = etree.fromstring(z.read(n))
+        found = Counter(etree.QName(e).localname for e in root.iter(*special))
+        if found:
+            errs.append(f'{n}: скрытый текст, исправления или вложения, которые дамп показывает не так, как видит '
+                        f'читатель: {dict(found)}')
+        if n == 'word/document.xml':
+            refs = Counter(etree.QName(e).localname for e in root.iter(*notes))
+            if refs:
+                errs.append(f'в тексте ссылки на сноски или комментарии (их текст дамп не показывает): {dict(refs)}')
+        allowed = ({'TOC', 'PAGEREF'} if n == 'word/document.xml'
+                   else {'PAGE'} if re.fullmatch(r'word/(header|footer)\d*\.xml', n) else set())
+        bad = {k: v for k, v in field_kinds(root).items() if k not in allowed}
+        if bad:
+            errs.append(f'{n}: поля Word кроме {sorted(allowed) or "никаких"}: {bad} - дамп показывает сохранённый '
+                        f'результат, Word при обновлении пересчитает')
     return errs
 
 
