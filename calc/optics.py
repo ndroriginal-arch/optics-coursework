@@ -10,7 +10,6 @@
 python calc/optics.py            -> calc/results.json и краткая сводка в stdout
 """
 import json
-import math
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -120,16 +119,10 @@ def main():
         L = Ls[i]
         lr = L[0][0] * Rdist + L[0][1]
         amax = D_SV / (2.0 * lr)                     # (5.1), с. 43
-        diaph.append({'i': i, 'D': D_SV, 'L': L, 'LR': lr, 'alpha_max': amax,
-                      'alpha_max_deg': math.degrees(math.atan(amax))})
+        diaph.append({'i': i, 'D': D_SV, 'L': L, 'LR': lr, 'alpha_max': amax})
     ad = min(diaph, key=lambda x: x['alpha_max'])
     ad_i = ad['i']
     S_AD = [0.0, D_[0], D_[0] + D_[1]][ad_i - 1]     # от вершины 1-й поверхности
-
-    # Проверка по первому лучу из осевой точки (таблица 5): (α1max)_i = |α1| * (D_i/2) / h_i
-    h_obj = [row['h'] for row in obj['rows']]
-    check1 = [{'i': i + 1, 'h': h_obj[i], 'kappa': (D_SV / 2) / h_obj[i],
-               'alpha_max': abs(a1) * (D_SV / 2) / h_obj[i], 'LR_from_h': h_obj[i] / abs(a1)} for i in range(3)]
 
     # Входной зрачок (с. 44): Ls * [[1, P], [0, 1]], B = L11 P + L12 = 0
     Lsd = Ls[ad_i]
@@ -146,83 +139,42 @@ def main():
     D_out = beta_op2 * D_SV
     Qs_noR1 = mul(R3, T2, R2, T1)                     # для пояснения: Q12, Q22 у M и у R3T2R2T1 совпадают
 
-    # Лучевая ветвь - независимо от матричной: АД - по первому лучу (таблица 8). Расчётный способ, случай «А» (с. 45):
-    # АД перед всеми элементами - входной зрачок совпадает с ней (S_P = S_АД, D = D_АД)
-    ad_ray = min(check1, key=lambda c: c['alpha_max'])['i']
-    if ad_ray != 1:
-        raise SystemExit('лучевая ветвь написана для случая «А» (АД - оправа 1-й поверхности)')
+    # Расчётный способ (с. 45): положение АД известно из матричного метода (п. 3.1); случай «А» - АД перед всеми
+    # элементами, входной зрачок совпадает с ней (S_P = S_АД, D = D_АД)
+    if ad_i != 1:
+        raise SystemExit('ветвь второго луча написана для случая «А» (АД - оправа 1-й поверхности)')
     S_P_ray, D_in_ray = 0.0, D_SV
     # Второй параксиальный луч (с. 24-25, (3.14); с. 45, случай «А»): H1 = 0 (центр АД = вершина 1-й пов.),
-    # β1 = -y1/S1 - главный луч из точки B предмета (знак - § 1.3, с. 7)
+    # β1 = -y1/S1 - луч из верхней точки предмета B (знак - § 1.3, с. 7)
     b1 = -Y1 / S1
     sec = trace(0.0, b1)
     Spp = sec['h_last'] / sec['a_last']               # β' = H / S'_P'  (с. 25)
     beta_op = N_[0] * b1 / (N_[3] * sec['a_last'])    # Лагранж-Гельмгольц (2.8) для плоскостей зрачков
     D_out2 = beta_op * D_in_ray
-    y_img = sec['h_last'] - sec['a_last'] * Sp        # высота главного луча в плоскости изображения (контроль с п. 2)
-
-    # Апертурные углы (с. 36, 40): 2 tg σA = |D / (S_P - S1)|, 2 tg σ'A = |D' / (S' - S'_P')|; γ0 tg σA = tg σ'A
-    tgA = D_in / (2 * abs(S_P - S1))
-    tgAp = D_out / (2 * abs(Sp - Pp))
-    gamma0 = 1.0 / beta                               # (2.12) в воздухе: γ0 β0 = -f/f' = 1
-
-    # Справка (вне задания): лучи из внеосевой точки B через края АД - высоты на поверхностях (виньетирование, § 5.4)
-    def ray_B(yad):
-        """Луч из точки B через точку АД на высоте yad: высоты на трёх поверхностях (без учёта отсечения)."""
-        return [row['h'] for row in trace(yad, -(yad - Y1) / (0.0 - S1))['rows']]   # α = -dy/dx (с. 7)
-
-    vign = []
-    for edge in (D_SV / 2, -D_SV / 2):
-        hs = ray_B(edge)
-        out = [k + 1 for k, hv in enumerate(hs) if abs(hv) > D_SV / 2 + 1e-12]
-        # луч задерживается первой оправой, за которую выходит; дальше его нет
-        vign.append({'edge': edge, 'h': hs, 'stopped_by': out[0] if out else None})
-    # граница: ниже какой высоты на АД лучи из B задерживает оправа k (|h_k| = D/2), бисекция
-    limits = {}
-    for k in (2, 3):
-        lo, hi = -D_SV / 2, 0.0
-        if abs(ray_B(lo)[k - 1]) <= D_SV / 2:
-            limits[k] = None
-            continue
-        for _ in range(100):
-            mid = (lo + hi) / 2
-            lo, hi = (mid, hi) if abs(ray_B(mid)[k - 1]) > D_SV / 2 else (lo, mid)
-        limits[k] = hi
-    y_ex = -3.2                                       # пример: проходит 2-ю оправу, задерживается 3-й
-    vign_info = {'edges': vign, 'limits': limits, 'example': {'y_AD': y_ex, 'h': ray_B(y_ex)}}
 
     res['p3'] = {
-        'vignetting_B': vign_info,
         'R': Rdist, 'diaphragms': diaph, 'ad_index': ad_i, 'S_AD': S_AD, 'D_AD': D_SV,
-        'check_first_ray': check1,
         'entrance': {'Ls': Lsd, 'P': P, 'S_P': S_P, 'beta_op1': beta_op1, 'D': D_in},
-        'exit': {'Qs': Qs, 'Qs_noR1': Qs_noR1, 'P_prime': Pp, 'S_P_prime': Pp, 'M_zr': Mzr, 'det_M_zr': det(Mzr),
-                 'beta_op2': beta_op2, 'inv_Q22': 1.0 / Qs[1][1], 'D_prime': D_out,
-                 'from_first_surface': D_[0] + D_[1] + Pp, 'beta_op': beta_op1 * beta_op2},
-        'second_ray': {'ad_index': ad_ray, 'S_AD': 0.0, 'D_AD': D_SV, 'S_P': S_P_ray, 'D': D_in_ray,
-                       'beta1': b1, 'ray': sec, 'S_P_prime': Spp, 'beta_op': beta_op, 'D_prime': D_out2,
-                       'y_image': y_img},
-        'angles': {'tg_sigma_A': tgA, 'sigma_A_deg': math.degrees(math.atan(tgA)),
-                   'tg_sigma_A_prime': tgAp, 'sigma_A_prime_deg': math.degrees(math.atan(tgAp)),
-                   'gamma0': gamma0, 'gamma0_tgA': abs(gamma0) * tgA, 'ratio': tgA / tgAp},
+        'exit': {'Qs': Qs, 'Qs_noR1': Qs_noR1, 'P_prime': Pp, 'S_P_prime': Pp,
+                 'beta_op2': beta_op2, 'inv_Q22': 1.0 / Qs[1][1], 'D_prime': D_out, 'beta_op': beta_op1 * beta_op2},
+        'second_ray': {'S_P': S_P_ray, 'D': D_in_ray, 'beta1': b1, 'ray': sec, 'S_P_prime': Spp, 'beta_op': beta_op,
+                       'D_prime': D_out2},
     }
 
-    # --- Самопроверки (расхождение методов = ошибка) ---
+    # --- Самопроверки кода (расхождение методов = ошибка; в документ не выводятся) ---
     p3 = res['p3']
+    pr, pm = p1['ray'], p1['matrix']
     checks = {
-        'p1_f': abs(p1['ray']['f_prime'] - p1['matrix']['f_prime']),
-        'p1_SF': abs(p1['ray']['SF'] - p1['matrix']['SF']),
-        'p1_SH': abs(p1['ray']['SH'] - p1['matrix']['SH']),
+        # все шесть строк таблицы 4: первый луч против матрицы
+        **{'p1_' + k: abs(pr[k] - pm[k]) for k in ('f_prime', 'SF_prime', 'SH_prime', 'f', 'SF', 'SH')},
         'p1_detM': abs(p1['detM'] - 1),
         'p1_norm_alpha': abs(norm['a_last'] - 1),
         'p2_Sp': abs(Sp - Sp_m), 'p2_beta': abs(beta - Mop[0][0]),
         'p3_exit_S': abs(Pp - Spp), 'p3_beta_op': abs(beta_op1 * beta_op2 - beta_op),
         'p3_D_prime': abs(D_out - D_out2), 'p3_det_Mzr': abs(det(Mzr) - 1),
-        'p3_inv_Q22': abs(beta_op2 - 1 / Qs[1][1]), 'p3_y_image': abs(y_img - beta * Y1),
-        'p3_check1': max(abs(c['alpha_max'] - d['alpha_max']) for c, d in zip(check1, diaph)),
-        'p3_angles': abs(abs(gamma0) * tgA - tgAp),
+        'p3_inv_Q22': abs(beta_op2 - 1 / Qs[1][1]),
         'p3_noR1_same': abs(Qs_noR1[0][1] - M[0][1]) + abs(Qs_noR1[1][1] - M[1][1]),
-        'p3_ad_same': float(ad_ray != ad_i), 'p3_S_P': abs(S_P_ray - S_P), 'p3_D': abs(D_in_ray - D_in),
+        'p3_S_P': abs(S_P_ray - S_P), 'p3_D': abs(D_in_ray - D_in),
         'p1_nodal': abs(p1['nodal']['SN'] - p1['ray']['SH']) + abs(p1['nodal']['SN_prime'] - p1['ray']['SH_prime']),
     }
     res['checks'] = checks
@@ -240,10 +192,7 @@ def main():
           f"SH={SF + f_rev:.6f} det={det(M):.9f}")
     print(f"p2: S'={Sp:.6f} beta={beta:.6f} y'={beta * Y1:.6f}")
     print('p3: alpha_max =', [round(d['alpha_max'], 6) for d in diaph], '-> АД: оправа', ad_i, 'поверхности')
-    print(f"p3: S_P={S_P:.6f} D={D_in:.6f}  S'P'={Pp:.6f} (луч {Spp:.6f}) beta_op={beta_op:.6f} D'={D_out:.6f} "
-          f"y(S')={y_img:.6f}")
-    print(f"p3: tgσA={tgA:.6f} ({math.degrees(math.atan(tgA)):.3f}°) tgσ'A={tgAp:.6f} "
-          f"({math.degrees(math.atan(tgAp)):.3f}°)")
+    print(f"p3: S_P={S_P:.6f} D={D_in:.6f}  S'P'={Pp:.6f} (луч {Spp:.6f}) beta_op={beta_op:.6f} D'={D_out:.6f}")
     print('checks:', 'OK' if not bad else bad)
     return 0 if not bad else 1
 

@@ -2,6 +2,7 @@
 """Текстовый дамп docx по порядку тела документа: абзацы (стиль, текст с формулами в линейной записи), таблицы, рисунки.
 
 python calc/dump_docx.py <файл.docx> [выход.txt]
+Строки титульного листа с фамилией и группой студента выводятся со значением «[скрыто]» (дампы получают рецензенты).
 Формулы Word выводятся в «ёлочках» линейной записью: дробь (a)/(b), индекс x_{i}, степень x^{'}, матрица [[a, b], [c, d]].
 Нужен ревьюерам (Codex, Antigravity) и проверке calc/check_docx.py.
 """
@@ -122,8 +123,22 @@ def dump(path):
     return lines
 
 
+# строки титульного листа с личными данными студента: в файлах дампов, которые получают рецензенты и git, значения скрыты
+PERSONAL = ('  | Выполнил студент |', '  | Группа |')
+
+
+def masked(lines):
+    """Дамп для файла: значения строк PERSONAL (фамилия, группа) заменены на «[скрыто]»."""
+    return [l.rsplit(' | ', 1)[0] + ' | [скрыто] |' if l.startswith(PERSONAL) else l for l in lines]
+
+
+def write(path, out):
+    """Дамп документа path в файл out (личные данные скрыты)."""
+    open(out, 'w', encoding='utf-8', newline='\n').write('\n'.join(masked(dump(path))) + '\n')
+
+
 def main():
-    lines = dump(sys.argv[1])
+    lines = masked(dump(sys.argv[1]))
     text = '\n'.join(lines) + '\n'
     if len(sys.argv) > 2:
         open(sys.argv[2], 'w', encoding='utf-8').write(text)

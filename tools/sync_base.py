@@ -2,13 +2,20 @@
 """Синхронизация с GitHub и основа сборки - последняя версия курсовой от автора (решение пользователя 2026-12-09:
 «файлы в гите (но не в локальной папке) периодически обновляются автором. работать надо с последней версией из гита»).
 
-python tools/sync_base.py            fetch + fast-forward + source/КР_база_автора.docx + source/BASE.json
-python tools/sync_base.py --check    только сообщить, есть ли новые коммиты автора (код 3 - есть, 0 - нет)
+python tools/sync_base.py               fetch + fast-forward + source/КР_база_автора.docx + source/BASE.json
+python tools/sync_base.py --check       только сообщить: есть ли новые коммиты, цела ли основа (код 3 - нужна синхронизация)
+python tools/sync_base.py --rebase      то же, что без ключа, но при расхождении веток перенести свои коммиты (rebase)
+python tools/sync_base.py --accept-base основа сделана поверх нашей сборки и сверена вручную - продолжить (см. код 4)
 
-Основа - курсовая из последнего коммита origin/main, автор которого не равен git user.email этой машины (наши коммиты
-собирают документ сами и основой быть не могут). Пункт 3 и заключение основы заменяет calc/build_docx.py.
-Код возврата: 0 - готово (при расхождении веток локальные коммиты переносятся rebase поверх origin/main);
-2 - rebase не прошёл, нужна ручная интеграция; 3 - (--check) есть новые коммиты.
+Основа - курсовая из последнего коммита origin/main, сделанного автором. Свой коммит (сборка Claude) узнаётся по двум
+признакам: подпись «Co-Authored-By: Claude» и изменения в calc/, docs/, review/ или tools/ (автор их не ведёт). Оба признака
+есть - коммит свой, нет ни одного - авторский; есть только один - неоднозначно, скрипт останавливается и показывает
+коммит. Пункт 3 и заключение основы заменяет calc/build_docx.py.
+Код возврата: 0 - готово; 2 - rebase не прошёл или после слияния остались конфликты (stash, неслитые файлы) - нужна
+ручная интеграция; 3 - (--check) есть новые коммиты или основа не совпадает с коммитом автора; 4 - версия автора сделана
+поверх нашей сборки: правки автора в пункте 3 и после него сборка не сохранит - сверить и запустить с --accept-base;
+5 - ветки разошлись (свои коммиты не отправлены, у автора новые): сказать пользователю, с его согласия - --rebase;
+6 - неоднозначный коммит (см. выше).
 """
 import json
 import os
@@ -19,6 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCX = 'Никитин_Д.Р._КР_вариант10_испр.docx'
 BASE = os.path.join(ROOT, 'source', 'КР_база_автора.docx')
 META = os.path.join(ROOT, 'source', 'BASE.json')
+INFRA = ('calc/', 'docs/', 'review/', 'tools/')
 
 
 def git(*args, binary=False, check=True):
@@ -29,12 +37,37 @@ def git(*args, binary=False, check=True):
 
 
 def author_commit():
-    me = git('config', 'user.email')
-    for line in git('log', 'origin/main', '--format=%H\t%ae\t%an\t%ad\t%s', '--date=iso', '--', DOCX).splitlines():
-        h, email, name, date, subj = line.split('\t', 4)
-        if email.lower() != me.lower():
-            return {'commit': h, 'email': email, 'author': name, 'date': date, 'subject': subj}
+    """Последний авторский коммит origin/main, изменивший курсовую; неоднозначный коммит - остановка (код 6)."""
+    log = git('log', 'origin/main',
+              '--format=%H%x09%an%x09%ad%x09%s%x09%(trailers:key=Co-Authored-By,valueonly,separator=;)', '--date=iso',
+              '--', DOCX)
+    for line in log.splitlines():
+        h, name, date, subj, co = (line.split('\t') + [''])[:5]
+        signed = 'claude' in co.lower()
+        infra = any(f.startswith(INFRA) for f in git('show', '--name-only', '--format=', h).splitlines())
+        if signed and infra:
+            continue                                  # своя сборка
+        if signed != infra:
+            print(f'неоднозначный коммит {h[:7]} {date} «{subj}»: подпись Claude - {"есть" if signed else "нет"}, '
+                  f'изменения в {", ".join(INFRA)} - {"есть" if infra else "нет"}. Чей он - решить вручную.')
+            raise SystemExit(6)
+        return {'commit': h, 'author': name, 'date': date, 'subject': subj}
     raise SystemExit('нет коммитов автора с курсовой в origin/main')
+
+
+def file_blob(path):
+    return git('hash-object', '--', path)
+
+
+def conflicts(stash_before):
+    """Неслитые файлы и оставшийся после --autostash stash (его не удалось вернуть без конфликта)."""
+    out = []
+    unmerged = git('diff', '--name-only', '--diff-filter=U')
+    if unmerged:
+        out.append('неслитые файлы: ' + ', '.join(unmerged.splitlines()))
+    if len(git('stash', 'list').splitlines()) > stash_before:
+        out.append('локальные изменения остались в git stash (автовозврат не прошёл): git stash list')
+    return out
 
 
 def main():
@@ -45,37 +78,50 @@ def main():
     info = author_commit()
     old = json.load(open(META, encoding='utf-8')) if os.path.exists(META) else {}
     new_base = old.get('commit') != info['commit']
+    want = git('rev-parse', f'{info["commit"]}:{DOCX}')
+    base_ok = os.path.exists(BASE) and file_blob(BASE) == want
     print(f'origin/main: локально позади на {behind}, впереди на {ahead}; последняя версия автора - '
-          f'{info["commit"][:7]} {info["date"]} «{info["subject"]}»' + (' (НОВАЯ)' if new_base else ''))
+          f'{info["commit"][:7]} {info["date"]} «{info["subject"]}»' + (' (НОВАЯ)' if new_base else '') +
+          ('' if base_ok else '; основа source/КР_база_автора.docx отсутствует или не совпадает с ней'))
     if check:
-        return 3 if (behind or new_base) else 0
-    # локальные изменения (собранный документ) прячутся в stash и возвращаются; при конфликте stash остаётся в списке
-    # (git stash list) - документ всё равно пересобирается из новой базы
+        return 3 if (behind or new_base or not base_ok) else 0
+    stash_before = len(git('stash', 'list').splitlines())
+    if behind and ahead and '--rebase' not in sys.argv:
+        print('ветки разошлись: свои коммиты не отправлены, у автора новые. Сказать пользователю; с его согласия - '
+              'python tools/sync_base.py --rebase (свои коммиты переносятся поверх версии автора, его работа не '
+              'перезаписывается).')
+        return 5
     if behind and not ahead:
         print(git('merge', '--ff-only', '--autostash', 'origin/main'))
     elif behind and ahead:
         r = subprocess.run(['git', 'rebase', '--autostash', 'origin/main'], cwd=ROOT, capture_output=True)
         if r.returncode != 0:
             subprocess.run(['git', 'rebase', '--abort'], cwd=ROOT, capture_output=True)
-            print('ветки разошлись, rebase на origin/main не прошёл (отменён):\n' +
-                  r.stderr.decode('utf-8', 'replace') + '\nРазрешить вручную: git rebase origin/main; для собранного '
-                  'docx - пересобрать (calc/build_docx.py --all) и git add; работу автора не перезаписывать.')
+            print('rebase на origin/main не прошёл (отменён):\n' + r.stderr.decode('utf-8', 'replace') +
+                  '\nРазрешить вручную: git rebase origin/main; для собранного docx - пересобрать '
+                  '(calc/build_docx.py --all) и git add; работу автора не перезаписывать.')
             return 2
         print(f'локальные коммиты ({ahead}) перенесены поверх origin/main')
+    bad = conflicts(stash_before)
+    if bad:
+        print('после синхронизации: ' + '; '.join(bad) + '. Разрешить вручную, затем запустить снова.')
+        return 2
     os.makedirs(os.path.dirname(BASE), exist_ok=True)
     data = git('show', f'{info["commit"]}:{DOCX}', binary=True)
-    if not os.path.exists(BASE) or open(BASE, 'rb').read() != data:   # время файла - признак свежести сборки
+    if not base_ok:                                   # время файла - признак свежести сборки: без нужды не трогать
         with open(BASE, 'wb') as f:
             f.write(data)
     with open(META, 'w', encoding='utf-8') as f:
-        json.dump({k: v for k, v in info.items() if k != 'email'}, f, ensure_ascii=False, indent=1)  # без почты
+        json.dump(info, f, ensure_ascii=False, indent=1)
     print(f'основа сборки: {os.path.relpath(BASE, ROOT)} <- {info["commit"][:7]}')
     # автор правил поверх нашей сборки (в базе - закладки _Toc9009…, их ставит calc/build_docx.py): сборка заменит пункт 3
     # и всё после него, и правки автора там пропадут - сверить вручную
     import zipfile
-    if b'_Toc9009' in zipfile.ZipFile(BASE).read('word/document.xml'):
+    if b'_Toc9009' in zipfile.ZipFile(BASE).read('word/document.xml') and '--accept-base' not in sys.argv:
         print('ВНИМАНИЕ: версия автора сделана поверх нашей сборки. Сверьте пункт 3, заключение и источники базы с '
-              'calc/build_docx.py до пересборки: правки автора в них сборка не сохранит.')
+              'calc/build_docx.py до пересборки: правки автора в них сборка не сохранит. После сверки - '
+              'python tools/sync_base.py --accept-base.')
+        return 4
     return 0
 
 

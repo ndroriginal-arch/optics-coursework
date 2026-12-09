@@ -66,8 +66,6 @@
       "Write(.claude/settings.json)",
       "Edit(source/**)",
       "Write(source/**)",
-      "Edit(Задание_НикитинДР.docx)",
-      "Write(Задание_НикитинДР.docx)",
       "Bash(git remote add*)",
       "Bash(gh repo create*)",
       "Bash(gh gist*)",

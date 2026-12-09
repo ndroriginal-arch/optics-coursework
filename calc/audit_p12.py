@@ -3,7 +3,8 @@
 
 python calc/audit_p12.py   -> output/audit_p12_numbers.txt и сводка в stdout
 Сверяются: таблицы хода лучей 1, 2, 3, 5 (все 10 столбцов, по 6 знаков), матрицы п. 1.4, итоговые числа формул (2)-(26)
-и таблиц 4, 6. Расхождение больше половины последнего знака записи - замечание.
+и таблиц 4, 6. Расхождение больше половины последнего знака записи - замечание; ожидаемое значение, которого нет на своём
+месте (строка таблицы, ячейка, элемент матрицы в своей формуле), - тоже замечание.
 """
 import json
 import os
@@ -48,8 +49,10 @@ def main():
 
     def cmp(label, shown, value):
         nonlocal bad
-        x = num(shown)
+        x = num(shown) if shown is not None else None
         if x is None:
+            bad += 1
+            report.append(f'!! {label}: в документе нет числа ({shown!r}), расчёт {value:.7f}')
             return
         ok = abs(x - value) <= tol(shown)
         if not ok:
@@ -61,10 +64,13 @@ def main():
         rows = table_rows(lines, cap)
         data = rows[3:]           # заголовок, номера столбцов, начальная строка
         cmp(f'{cap} нач. αn', rows[2][5], init)
+        if len(data) != len(ray['rows']):
+            bad += 1
+            report.append(f'!! {cap}: строк поверхностей {len(data)}, в расчёте {len(ray["rows"])}')
         for k, (row, calc) in enumerate(zip(data, ray['rows'])):
             for j, key in enumerate(cols):
-                if key in calc and j < len(row) and row[j]:
-                    cmp(f'{cap} пов. {k + 1} {key}', row[j], calc[key])
+                if key in calc:
+                    cmp(f'{cap} пов. {k + 1} {key}', row[j] if j < len(row) and row[j] else None, calc[key])
     # итоговые числа (последнее число в формуле с номером)
     targets = {
         2: p1['ray']['f_prime'], 3: p1['ray']['SF_prime'], 4: p1['ray']['SH_prime'], 5: p1['ray']['f'],
@@ -73,22 +79,28 @@ def main():
         16: p2['alpha1'], 17: p2['S_prime'], 18: p2['beta'], 19: p2['y_prime'], 24: p2['S_prime_matrix'],
         25: p2['beta_matrix'], 26: p2['y_prime'],
     }
+    formulas = {}
     for l in lines:
         m = re.match(r'^    ФОРМУЛА: «(.*)»\s+\((\d+)\)$', l)
-        if m and int(m.group(2)) in targets:
-            nums = re.findall(r'-?\d+,\d+', m.group(1).split('=')[-1])
-            if nums:
-                cmp(f'формула ({m.group(2)})', nums[-1], targets[int(m.group(2))])
-    # матрица M и det
-    M = p1['M']
-    txt = '\n'.join(lines)
-    for shown, val, lab in ((r'0,924943', M[0][0], 'M11'), (r'2,357018', M[0][1], 'M12'),
-                            (r'-0,033220', M[1][0], 'M21'), (r'0,996494', M[1][1], 'M22')):
-        cmp(f'матрица (9) {lab}', shown if shown in txt else 'нет', val)
-    # матрицы п. 2.2: произведение M·T0 (22) - элементы 12 и 22
-    MT0 = p2['MT0']
-    for shown, val, lab in (('43,979453', MT0[0][1], 'M·T0 12'), ('-0,498404', MT0[1][1], 'M·T0 22')):
-        cmp(f'формулы (22)-(23) {lab}', shown if shown in txt else 'нет', val)
+        if m:
+            formulas[int(m.group(2))] = m.group(1)
+    for n, val in targets.items():
+        nums = re.findall(r'-?\d+,\d+', formulas.get(n, '').split('=')[-1])
+        cmp(f'формула ({n})', nums[-1] if nums else None, val)
+
+    def last_matrix(n):
+        """Элементы последней числовой матрицы [[a, b], [c, d]] в формуле (n): строки чисел или None."""
+        ms = re.findall(r'\[\[([^\[\]]*)\], \[([^\[\]]*)\]\]', formulas.get(n, ''))
+        ms = [[[c.strip() for c in row.split(', ')] for row in m] for m in ms]
+        ms = [m for m in ms if all(num(c) is not None for row in m for c in row)]
+        return ms[-1] if ms else [[None, None], [None, None]]
+    # матрица M (9): элементы - из самой формулы (9); M·T0 (22): элементы 12 и 22 - из формулы (22)
+    M, sh = p1['M'], last_matrix(9)
+    for i, j, lab in ((0, 0, 'M11'), (0, 1, 'M12'), (1, 0, 'M21'), (1, 1, 'M22')):
+        cmp(f'матрица (9) {lab}', sh[i][j] if len(sh) > i and len(sh[i]) > j else None, M[i][j])
+    MT0, sh = p2['MT0'], last_matrix(22)
+    for i, j, lab in ((0, 1, 'M·T0 12'), (1, 1, 'M·T0 22')):
+        cmp(f'формула (22) {lab}', sh[i][j] if len(sh) > i and len(sh[i]) > j else None, MT0[i][j])
     # таблица 4: строка «величина» -> ключ; столбцы - первый луч, матричный метод
     keys4 = {"«f', мм»": 'f_prime', "«S_{F'}^{'}, мм»": 'SF_prime', "«S_{H'}^{'}, мм»": 'SH_prime',
              '«f, мм»': 'f', '«S_{F}, мм»': 'SF', '«S_{H}, мм»': 'SH'}
@@ -120,8 +132,9 @@ def main():
     if not nl:
         bad += 1
         report.append('!! п. 2.3: нет абзаца «Контроль по формуле Ньютона»')
-    for m in re.finditer(r'«(z|z\'|S\'|β_\{0\})=[^»]*?=(-?\d+,\d+)', nl):
-        cmp(f'п. 2.3 Ньютон {m.group(1)}', m.group(2), newton[m.group(1)])
+    found = {m.group(1): m.group(2) for m in re.finditer(r'«(z|z\'|S\'|β_\{0\})=[^»]*?=(-?\d+,\d+)', nl)}
+    for key, val in newton.items():
+        cmp(f'п. 2.3 Ньютон {key}', found.get(key), val)
     report.append('')
     report.append(f'итого расхождений: {bad}')
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

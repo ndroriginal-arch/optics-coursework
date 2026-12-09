@@ -1,0 +1,26 @@
+# Картинки для Codex (tools/review.py -> -i): страницы учебника (номер страницы = NN в имени) и рисунки пункта 3
+review/inputs/pages/p07.png
+review/inputs/pages/p16.png
+review/inputs/pages/p17.png
+review/inputs/pages/p18.png
+review/inputs/pages/p25.png
+review/inputs/pages/p28.png
+review/inputs/pages/p29.png
+review/inputs/pages/p30.png
+review/inputs/pages/p31.png
+review/inputs/pages/p32.png
+review/inputs/pages/p34.png
+review/inputs/pages/p36.png
+review/inputs/pages/p37.png
+review/inputs/pages/p38.png
+review/inputs/pages/p40.png
+review/inputs/pages/p41.png
+review/inputs/pages/p42.png
+review/inputs/pages/p43.png
+review/inputs/pages/p44.png
+review/inputs/pages/p45.png
+review/inputs/pages/p47.png
+figures/fig07.png
+figures/fig08.png
+figures/fig09.png
+figures/fig10.png

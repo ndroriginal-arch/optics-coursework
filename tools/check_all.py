@@ -6,8 +6,10 @@ python tools/check_all.py [--no-git]
 1. Синтаксис calc/*.py и tools/*.py (py_compile).
 2. calc/optics.py: пересчёт results.json; контрольные равенства results.json["checks"] выполнены.
 3. calc/audit_p12.py: числа пунктов 1-2 базы автора = расчёт.
-4. Документ свежий: чистовик и черновик новее results.json, базы автора, рисунков и скриптов сборки.
-5. calc/check_docx.py: нумерация, ссылки, числа пункта 3, пометки, рендер.
+4. Документ свежий: чистовик и черновик новее results.json, базы автора, рисунков и скриптов сборки; рисунки пункта 3 -
+   ровно FIGS (рисунок 10 и другие лишние файлы figNN.png - ошибка).
+5. calc/check_docx.py --require-render: нумерация, ссылки, числа пункта 3, пометки, дампы, рендер (нет свежего рендера -
+   ошибка).
 6. tools/ai_markers.py --strict: в варианте «без ИИ» нет сильных признаков ИИ-текста (docs/ai_markers.md).
 7. Правило дефиса (CLAUDE.md): в своих скриптах и документах нет длинного и короткого тире (U+2014, U+2013).
 8. (без --no-git) tools/sync_base.py --check: нет новых коммитов автора в origin/main.
@@ -29,6 +31,7 @@ NOAI = os.path.join(ROOT, 'Никитин_Д.Р._КР_вариант10_испр_
 OWN = ['calc/*.py', 'tools/*.py', 'docs/*.md', 'CLAUDE.md', 'AGENTS.md', '.claude/rules/*.md', 'ai-clone/**/*.md',
        'review/review_*.md', 'review/inputs/*.md', 'retrospectives/*.md']
 DEPS = ['calc/results.json', 'source/КР_база_автора.docx', 'calc/build_docx.py', 'calc/omml.py', 'figures/*.png']
+FIGS = ['fig07.png', 'fig08.png', 'fig09.png']           # рисунки пункта 3 (calc/figures.py)
 
 
 def run(args):
@@ -70,8 +73,10 @@ def main():
              if not os.path.exists(x) or os.path.getmtime(x) < os.path.getmtime(newest)]
     step('документ собран после последних изменений', not stale,
          f'устарели {stale} (новее: {os.path.relpath(newest, ROOT)}) - python calc/build_docx.py --all' if stale else '')
+    figs = sorted(os.path.basename(p) for p in glob.glob(os.path.join(ROOT, 'figures', 'fig*.png')))
+    step('рисунки пункта 3', figs == FIGS, '' if figs == FIGS else f'есть {figs}, нужны {FIGS}')
     # 5
-    code, out = run(['calc/check_docx.py'])
+    code, out = run(['calc/check_docx.py', '--require-render'])
     step('документ: нумерация, ссылки, числа, пометки, рендер', code == 0, out.splitlines()[-1] if out else '')
     if code:
         print('\n'.join('     ' + l for l in out.splitlines() if 'ОШИБКА' in l))

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Рисунки пункта 3 (7-10) в стиле рисунков пунктов 1-2: чёрные линии, Times/STIX, 200 dpi, ширина 6,5 дюйма.
 
-Числа - из calc/results.json (python calc/optics.py). Результат - figures/fig07.png ... fig10.png.
+Числа - из calc/results.json (python calc/optics.py). Результат - figures/fig07.png ... fig09.png.
   Рисунок 7  - определение апертурной диафрагмы матричным методом (масштаб условный; по рис. 5.6 учебника, с. 42)
   Рисунок 8  - входной и выходной зрачки матричным методом (по рис. 5.7 учебника, с. 44; дуплет в масштабе)
   Рисунок 9  - ход второго параксиального луча и выходной зрачок (по рис. 3.4 учебника, с. 24; в масштабе)
@@ -184,7 +184,7 @@ def fig08():
 
 
 def fig09():
-    """Второй параксиальный луч (главный луч из B) через центр АД; продолжение назад даёт P'."""
+    """Второй параксиальный луч (из точки B предмета) через центр АД; продолжение назад даёт P'."""
     fig, ax = new(7.6, 4.9)
     sec = p3['second_ray']
     rows = sec['ray']['rows']
@@ -217,8 +217,8 @@ def fig09():
     # высоты H2, H3 (отрицательны: точки под осью)
     vdim(ax, X_S[1] + 0.05, 0, Hs[1], '', 0, 0)
     vdim(ax, X_S[2] + 0.1, 0, Hs[2], '', 0, 0)
-    ax.text(X_S[1] - 0.6, -2.55, r'$-H_2$', ha='center', fontsize=12)
-    line(ax, X_S[1] - 0.45, -2.1, X_S[1] + 0.03, Hs[1] / 2 - 0.05)
+    ax.text(X_S[1] - 1.45, -2.55, r'$-H_2$', ha='center', fontsize=12)
+    line(ax, X_S[1] - 1.05, -2.1, X_S[1] + 0.03, Hs[1] / 2 - 0.05)
     ax.text(X_S[2] + 1.6, -2.4, r'$-H_3$', ha='center', fontsize=12)
     line(ax, X_S[2] + 1.35, -2.0, X_S[2] + 0.13, Hs[2] / 2)
     hdim(ax, X_S[2], xPp, -5.6, rf'$-S{PR}_{{P{PR}}}$', dy=0.12)
@@ -233,70 +233,8 @@ def fig09():
     return save(fig, 'fig09.png')
 
 
-def fig10():
-    """Вся система: апертурные лучи из A, главный луч из B; масштаб по вертикали x2."""
-    fig, ax = new(6.5, 4.1)
-    Sp, yp = p2['S_prime'], p2['y_prime']
-    S1, y1 = inp['S1'], inp['y1']
-    n = inp['n']
-    ky = 2.0
-    XI = X_S[2] + Sp                                  # плоскость изображения: S' - от последней поверхности
-    ax.plot([S1 - 4, XI + 6], [0, 0], **AXIS)
-
-    def ray(yobj, hP, lw=LW_RAY):
-        a = -(hP - yobj) / (0 - S1)
-        h, an = hP, a * n[0]
-        xs, ys = [S1], [yobj]
-        for k in range(3):
-            an += h * (n[k + 1] - n[k]) / R_S[k]
-            a = an / n[k + 1]
-            xs.append(X_S[k]); ys.append(h)
-            if k < 2:
-                h -= a * inp['d'][k]
-        xs.append(XI); ys.append(h - a * (XI - X_S[2]))
-        ax.plot(xs, [v * ky for v in ys], 'k', lw=lw)
-        return xs, ys
-
-    h = D_SV / 2
-    for hP in (h, -h):
-        _, ya = ray(0.0, hP)
-        # самопроверка построения: апертурные лучи приходят в A' на оси, главный луч - в B' (y' из п. 2)
-        assert abs(ya[-1]) < 1e-6, f'рисунок 10: апертурный луч пришёл на высоту {ya[-1]:.6f} вместо 0'
-    cx, cy = ray(y1, 0.0, lw=LW_RAY + 0.5)
-    assert abs(cy[-1] - yp) < 1e-6, f"рисунок 10: главный луч пришёл на высоту {cy[-1]:.6f} вместо y'={yp:.6f}"
-    for k in range(3):
-        line(ax, X_S[k], -h * ky, X_S[k], h * ky, lw=1.0)
-    for s in (1, -1):
-        line(ax, X_S[0], s * h * ky, X_S[2], s * h * ky, lw=1.0)
-    mount(ax, X_S[0], h * ky, ext=3.2, lw=2.0, tick=0)
-    ax.annotate('', xy=(S1, y1 * ky), xytext=(S1, 0), arrowprops=dict(arrowstyle='-|>', color='k', lw=1.4,
-                                                                      mutation_scale=14, shrinkA=0, shrinkB=0))
-    ax.annotate('', xy=(XI, yp * ky), xytext=(XI, 0), arrowprops=dict(arrowstyle='-|>', color='k', lw=1.4,
-                                                                      mutation_scale=14, shrinkA=0, shrinkB=0))
-    ax.text(S1 - 1.2, -2.8, r'$A$', ha='right', fontsize=14)
-    ax.text(S1 - 1.2, y1 * ky, r'$B$', ha='right', va='center', fontsize=14)
-    ax.text(XI + 1.3, 1.6, rf'$A{PR}$', ha='left', fontsize=14)
-    ax.text(XI + 1.3, yp * ky, rf'$B{PR}$', ha='left', va='center', fontsize=14)
-    ax.text(-12, 22.5, 'АД = вх. зрачок;\nвых. зрачок - рис. 8, 9', ha='center', va='bottom', fontsize=11)
-    line(ax, -9, 22.0, X_S[0], h * ky + 3.2)
-    xg = 45.0
-    yg = (cy[-2] - (cy[-2] - cy[-1]) * (xg - X_S[2]) / (XI - X_S[2])) * ky
-    ax.text(52, 6.0, 'главный луч', fontsize=11, ha='left')
-    line(ax, 54, 5.6, xg, yg)
-    ax.text(-33, -15.5, 'апертурные лучи', fontsize=11, ha='center')
-    line(ax, -29, -13.2, -22.0, -h * ky * (-22.0 - S1) / (0 - S1))
-    hdim(ax, S1, X_S[0], -45, r'$-S_1$', dy=0.8)
-    hdim(ax, X_S[2], XI, -45, rf'$S{PR}$', dy=0.8)
-    for xv, y0 in ((S1, -1), (X_S[0], -h * ky - 3.2), (X_S[2], -h * ky), (XI, yp * ky - 1)):
-        line(ax, xv, y0, xv, -46)
-    ax.set_xlim(S1 - 7, XI + 9)
-    ax.set_ylim(-48, 30)
-    ax.set_aspect(1)                                  # по вертикали ровно в ky = 2 раза крупнее
-    return save(fig, 'fig10.png')
-
-
 def main():
-    for f in (fig07, fig08, fig09, fig10):
+    for f in (fig07, fig08, fig09):
         print(os.path.relpath(f(), ROOT))
 
 
