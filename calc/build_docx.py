@@ -22,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 
 from lxml import etree
@@ -1235,12 +1236,14 @@ DUMPS = {'--final': os.path.join(ROOT, 'output', 'чистовик_дамп.txt'
 def publish(plan):
     """Заменить файлы комплекта (готовый файл -> место): сначала резервные копии прежних файлов, затем замены. Сбой
     любой замены (файл открыт в Word и т. п.) - уже заменённые файлы возвращаются к прежним по одному; файл, который
-    вернуть не удалось, остаётся новым, его резервная копия - в STAGE, пути - в сообщении об ошибке. Одновременные
+    вернуть не удалось, остаётся новым, его резервная копия - в STAGE под именем этой попытки (повтор сборки её не
+    затирает), пути - в сообщении об ошибке; вернуть файл по этому пути - вручную. Одновременные
     сборки не предусмотрены (сборку запускает один исполнитель по очереди), блокировки нет."""
     backups, replaced, keep = [], [], set()
-    try:
+    tag = time.strftime('%Y%m%d-%H%M%S') + f'-{os.getpid()}'    # копии каждой попытки - под своими именами: повтор
+    try:                                                       # сборки не затирает копию, оставленную прошлым сбоем
         for k, (src, dst) in enumerate(plan):
-            bak = os.path.join(STAGE, f'bak{k}_' + os.path.basename(dst)) if os.path.exists(dst) else None
+            bak = os.path.join(STAGE, f'bak{tag}-{k}_' + os.path.basename(dst)) if os.path.exists(dst) else None
             if bak:
                 shutil.copy2(dst, bak)
             backups.append((bak, dst))

@@ -7,11 +7,14 @@ python calc/check_docx.py [чистовик.docx] [--draft черновик.docx
 - нумерацию рисунков, таблиц, формул: сквозная, без пропусков и повторов; последние номера = последние номера пунктов 1-2
   базы автора + объекты пункта 3 (P3_COUNT); рисунков и таблиц столько же, сколько подписей;
 - ссылку в тексте на каждый рисунок и таблицу - до самого объекта (ссылки, которые ставят правки аудита, - ошибка);
-- рисунки - картинка PNG или JPEG со связью вида image; матрицы формул - в круглых скобках, как у автора;
+- рисунки - целая картинка PNG или JPEG (декодер Pillow) со связью вида image; рисунки пункта 3 - по порядку
+  побайтно равны figures/fig*.png; матрицы формул - в круглых скобках, как у автора; в теле документа - только
+  абзацы и таблицы (блок другого вида дамп не показывает);
 - пункт 3 и заключение (p3_numbers): формулы (27)-(49) - все числа по порядку и со знаком против calc/results.json,
   запись без чисел против утверждённой (calc/p3_formulas.txt), арифметика цепочек «=» и «≈» по показанным числам
-  (соглашение п. 3.1); таблицы 7-9 - целиком, с шапкой; числовые формулы в тексте - полный перечень по порядку в
-  каждом подразделе; прочие десятичные числа текста - только значения results.json;
+  (соглашение п. 3.1); таблицы 7-9 - целиком, с шапкой; заголовки - полный перечень; подписи рисунков и таблиц -
+  целиком; числовые формулы в тексте и подписях - полный перечень по порядку в каждом подразделе; десятичных чисел
+  вне формул и подписей нет;
 - пометки «[уч.» и «[аудит» - только в черновике; правки аудита и «без ИИ» видны в тексте, удалённый текст исчез, знак
   в конце формулы стоит;
 - десятичная запятая в пункте 3 (точка в формуле - ошибка, в тексте - если это не ссылка вида «п. 3.2», «(5.1)»);
@@ -114,12 +117,14 @@ def base_last():
 
 def toks(s):
     """Числа выражения по порядку, со знаком. Индексы и показатели (_{…}, ^{…}) убираются; минус входит в число, если
-    перед ним нет буквы, цифры, штриха или закрывающей скобки (иначе это знак действия)."""
+    перед ним нет буквы, цифры, штриха или закрывающей скобки (иначе это знак действия); пробелы между операндом и
+    минусом разбор не меняют («0,924943 -0,033220» = «0,924943-0,033220»)."""
     s = s.replace('−', '-')
     prev = None
     while prev != s:
         prev = s
         s = re.sub(r"[_^]\{[^{}]*\}", '', s)
+    s = re.sub(r"(?<=[\w)\]'])\s+(?=-)", '', s)
     return re.findall(r"(?:(?<![\w)\]'])-)?(?<![\w,])\d+(?:,\d+)?", s)
 
 
@@ -208,27 +213,24 @@ def p3_expect():
             f"D={s3(en['D'])} мм", f"S_{{P'}}^{{'}}={s3(ex['S_P_prime'])} мм", f"D'={s3(ex['D_prime'])} мм",
             f"β_{{ОР}}={s3(ex['beta_op'])}"],
     }
-    # числа в подписях таблиц (индексы в подписи - символы Unicode, в варианте «без ИИ» - формат Word)
-    captions = {'<2> 3.1': [f'(R = {R} мм)'], '<2> 3.3': [f"(H₁ = 0 мм, β₁ = {s6(sec['beta1'])} рад)"]}
+    # заголовки пункта 3 и заключения - полный перечень по порядку; подписи рисунков и таблиц - целиком, по порядку в
+    # своём подразделе: (вид, k, текст после номера), номер = последний номер базы + k (индексы в подписи - символы
+    # Unicode, в варианте «без ИИ» - формат Word, дамп их не различает)
+    heads = ['<1> 3 Положение и размеры апертурной диафрагмы, входного и выходного зрачков',
+             '<2> 3.1 Определение апертурной диафрагмы матричным методом',
+             '<2> 3.2 Положение и размеры входного и выходного зрачков матричным методом',
+             '<2> 3.3 Расчёт с помощью второго параксиального луча', '<2> 3.4 Сравнение результатов', '<1> Заключение']
+    captions = {
+        '<2> 3.1': [('Fig', 1, 'Схема определения апертурной диафрагмы матричным методом (масштаб условный)'),
+                    ('Tab', 1, f'Определение апертурной диафрагмы матричным методом (R = {R} мм)')],
+        '<2> 3.2': [('Fig', 2, 'Схема определения положения входного и выходного зрачков матричным методом')],
+        '<2> 3.3': [('Tab', 2, f"Второй параксиальный луч через центр апертурной диафрагмы (H₁ = 0 мм, "
+                               f"β₁ = {s6(sec['beta1'])} рад)"),
+                    ('Fig', 3, 'Ход второго параксиального луча через дуплет и положение выходного зрачка')],
+        '<2> 3.4': [('Tab', 3, 'Положение и размеры входного и выходного зрачков')],
+    }
     assert abs(ray['f_prime'] - mtx['f_prime']) < 5e-4
-    return formulas, {1: t7, 2: t8, 3: t9}, inline, captions
-
-
-def allowed_numbers():
-    """Все десятичные числа, которые могут стоять в тексте пункта 3 и заключения: значения results.json с 1-6 знаками."""
-    vals = []
-
-    def walk(x):
-        if isinstance(x, dict):
-            for v in x.values():
-                walk(v)
-        elif isinstance(x, list):
-            for v in x:
-                walk(v)
-        elif isinstance(x, (int, float)) and not isinstance(x, bool):
-            vals.append(float(x))
-    walk({k: v for k, v in RES.items() if k not in ('checks', 'checks_ok')})
-    return {sv(x, n) for x in vals for n in range(1, 7)}
+    return formulas, {1: t7, 2: t8, 3: t9}, inline, (heads, captions)
 
 
 def formula_groups(lines):
@@ -300,14 +302,20 @@ def p3_skeletons():
     return out
 
 
+BAD = 'не вычисляется'          # числовое звено, которое не разбирается или не вычисляется (в отличие от звена с буквами)
+
+
 def _value(seg):
     """Числовое выражение линейной записи: (значение, знаки после запятой) - знаки для одного числа или матрицы чисел,
-    None для выражения; None вместо пары - в выражении есть буквы. Матрица - массив numpy 2x2."""
+    None для выражения. None вместо пары - звено с буквами (символическое); BAD - в звене без букв знак вне грамматики
+    (числа, скобки, «+», «-», «·», «/», матрицы 2x2) или вычисление не удалось. Матрица - массив numpy из 4 чисел."""
     import numpy as np
     s = re.sub(r'[\s.,;]*$', '', seg.replace('−', '-'))
     s = re.sub(r'[\s.,;]*$', '', re.sub(r'\s*(?:рад|мм)$', '', s)).strip()
-    if not s or re.search(r'[^\d,\s()\[\]+\-·/]', s):
+    if not s or re.search(r"[^\W\d]|['_]", s):
         return None
+    if re.search(r'[^\d,\s()\[\]+\-·/]', s):
+        return BAD
     if re.fullmatch(r'-?\d+(?:,\d+)?', s):
         return np.array([float(s.replace(',', '.'))]), np.array([len(s.split(',')[1]) if ',' in s else 0])
     m = re.fullmatch(r'\[\[([^\[\]]*)\], \[([^\[\]]*)\]\]', s)
@@ -318,13 +326,16 @@ def _value(seg):
                     np.array([len(c.split(',')[1]) if ',' in c else 0 for c in cells]))
     e = re.sub(r'(\d),(\d)', r'\1.\2', s).replace('·', '*').replace(']][[', ']]@[[')
     e = re.sub(r'\[\[[^\[\]]*\], \[[^\[\]]*\]\]', lambda x: 'A(' + x.group(0) + ')', e)
-    if re.search(r'[^\d.\s()\[\]+\-*/@A,]', e):
-        return None
+    if re.search(r'[^\d.\s()\[\]+\-*/@A,]', e) or re.search(r'\*\*|//|\*\s*\*|/\s*/', e):
+        return BAD
     try:
         v = eval(e, {'__builtins__': {}}, {'A': np.array})       # только числа, скобки и действия (проверено выше)
-    except (SyntaxError, ZeroDivisionError, ValueError, TypeError):
-        return None
-    return np.ravel(np.array(v, dtype=float)), None
+        v = np.ravel(np.array(v, dtype=float))
+    except (SyntaxError, ZeroDivisionError, ValueError, TypeError, OverflowError):
+        return BAD
+    if v.size not in (1, 4) or not np.all(np.isfinite(v)):
+        return BAD
+    return v, None
 
 
 def arith(t):
@@ -338,9 +349,12 @@ def arith(t):
         bits = re.split(r'(=|≈)', part)
         segs, ops = bits[0::2], bits[1::2]
         vals = [_value(s) for s in segs]
+        for s, v in zip(segs, vals):
+            if v is BAD:
+                errs.append(f'«{s.strip()}»: числовое звено не вычисляется')
         for k, op in enumerate(ops):
             a, b = vals[k], vals[k + 1]
-            if a is None or b is None:
+            if a is None or b is None or a is BAD or b is BAD:
                 continue
             (va, da), (vb, db) = a, b
             if db is None and da is not None:                # записанное число - слева: сверяется с ним
@@ -378,7 +392,7 @@ def section_lines(lines, i3):
             cur = l
             out[cur] = []
         elif cur is not None and not l.startswith(('    ФОРМУЛА:', '  | ', '[ТАБЛИЦА:')):
-            out[cur].append(re.sub(r'\[уч\.[^\]]*\]', '', l))
+            out[cur].append(re.sub(r'\s*\[уч\.[^\]]*\]', '', l))
     return out
 
 
@@ -390,7 +404,7 @@ def p3_numbers(lines, i3, plain=None, ends=None):
     ends - знаки, которые правки formula_end дописали в конец формул ({«(N)»: знак})."""
     errs = []
     E = base_last()
-    formulas, tables, inline, captions = p3_expect()
+    formulas, tables, inline, (heads, captions) = p3_expect()
     got = dict(formula_groups(lines[i3:]))
     sk = p3_skeletons()
     if len(sk) != len(formulas):
@@ -424,14 +438,19 @@ def p3_numbers(lines, i3, plain=None, ends=None):
             errs.append(f'таблица {n}, строка {j + 1} (с шапкой): {rows[j] if j < len(rows) else "нет"} вместо '
                         f'{want[j] if j < len(want) else "нет"} (строк {len(rows)} при {len(want)} ожидаемых)')
     secs = section_lines(lines, i3)
+    if list(secs) != heads:
+        have_h, j = list(secs), 0
+        j = next((i for i, (a, b) in enumerate(zip(have_h, heads)) if a != b), min(len(have_h), len(heads)))
+        errs.append(f'заголовки пункта 3 и заключения: № {j + 1} - «{have_h[j] if j < len(have_h) else "нет"}» вместо '
+                    f'«{heads[j] if j < len(heads) else "нет"}» ({len(have_h)} при {len(heads)} ожидаемых)')
     for head, want in inline.items():
         found = [h for h in secs if h.startswith(head)]
         if len(found) != 1:
             errs.append(f'подраздел «{head.strip()}»: найдено {len(found)}')
             continue
         body = secs[found[0]]
-        have = [f for l in body if not l.startswith('<TabCaption>') for f in re.findall(r'«([^»]*)»', l)
-                if re.search(r'\d', unindex(f))]
+        # числовые формулы - во всех строках подраздела, включая подписи
+        have = [f for l in body for f in re.findall(r'«([^»]*)»', l) if re.search(r'\d', unindex(f))]
         if have != want:
             j = next((i for i, (a, b) in enumerate(zip(have, want)) if a != b), min(len(have), len(want)))
             errs.append(f'{head.strip()[4:]}: числовая формула в тексте № {j + 1} - '
@@ -442,21 +461,27 @@ def p3_numbers(lines, i3, plain=None, ends=None):
             errs += [f'{head.strip()[4:]}: {e}' for e in e2]
             if re.search(r'\d\.\d', f):
                 errs.append(f'{head.strip()[4:]}: десятичная точка в «{f}»')
-        caps = [l for l in body if l.startswith('<TabCaption>')]
-        for c in captions.get(head, []):
-            c2 = c.translate(plain) if plain else c
-            if not any(c2 in x for x in caps):
-                errs.append(f'{head.strip()[4:]}: в подписи таблицы нет «{c2}»')
-    text = '\n'.join(l for b in secs.values() for l in b)
-    ok = allowed_numbers()
-    for t in toks(text):
-        if ',' in t and t not in ok:
-            errs.append(f'число {t} в тексте пункта 3 или заключения не из results.json')
-    # десятичная точка в тексте: «7.9» - ошибка, ссылки «п. 3.2», «(5.1)», «§ 5.2», «рис. 5.6» - нет
-    plain_text = re.sub(r'«[^»]*»', '', text)
+        caps = [l for l in body if l.startswith(('<FigCaption>', '<TabCaption>'))]
+        want_c = [f'<{kind}Caption> {"Рисунок" if kind == "Fig" else "Таблица"} {E[kind.lower()] + k} - {t}'
+                  for kind, k, t in captions.get(head, [])]
+        want_c = [c.translate(plain) for c in want_c] if plain else want_c
+        if caps != want_c:
+            j = next((i for i, (a, b) in enumerate(zip(caps, want_c)) if a != b), min(len(caps), len(want_c)))
+            errs.append(f'{head.strip()[4:]}: подпись № {j + 1} - «{caps[j] if j < len(caps) else "нет"}» вместо '
+                        f'«{want_c[j] if j < len(want_c) else "нет"}»')
+    # обычный текст (вне формул и подписей): десятичных чисел нет - все величины записаны формулами и сверены выше
+    plain_text = '\n'.join(re.sub(r'«[^»]*»', ' ', l) for b in secs.values() for l in b
+                            if not l.startswith(('<FigCaption>', '<TabCaption>')))
+    for t in toks(plain_text):
+        if ',' in t:
+            errs.append(f'десятичное число {t} в обычном тексте пункта 3 или заключения (величина - только формулой)')
+    # десятичная точка в тексте: «7.9», «(7.2 мм)» - ошибка; ссылки «п. 3.2», «§ 5.2», «рис. 5.6» и номер формулы в
+    # скобках целиком «(5.1)» - нет
     for m in re.finditer(r'(?<![\d,.])\d+\.\d+(?![\d])', plain_text):
         before = plain_text[max(0, m.start() - 12):m.start()]
-        if not re.search(r'(?:п\.|пп\.|§|с\.|рис\.|табл\.|разд\.|гл\.|формул\w*|\()\s*$', before):
+        after = plain_text[m.end():m.end() + 1]
+        ref = re.search(r'(?:п\.|пп\.|§|с\.|рис\.|табл\.|разд\.|гл\.|формул\w*)\s*$', before)
+        if not ref and not (before.endswith('(') and after == ')'):
             errs.append(f'десятичная точка в тексте: …{plain_text[max(0, m.start() - 20):m.end() + 10]}…')
     return errs
 
@@ -479,7 +504,7 @@ def check(path, draft, noai=False, need_render=False):
         if seq != list(range(1, want[key] + 1)):
             errs.append(f'нумерация {name}: {seq[:3]}…{seq[-3:]} ({len(seq)} шт.), ожидались 1-{want[key]} подряд')
     npic, perr = pictures(path)
-    errs += perr + matrix_delims(path)
+    errs += perr + matrix_delims(path) + body_kinds(path) + p3_pictures(path)
     ntab = sum(l.startswith('[ТАБЛИЦА:') for l in lines) - 1          # без таблицы титульного листа
     if npic != len(caps['Fig']):
         errs.append(f'рисунков {npic}, подписей рисунков {len(caps["Fig"])}')
@@ -595,8 +620,10 @@ def check(path, draft, noai=False, need_render=False):
 
 def pictures(path):
     """Рисунки: абзацы стиля Picture, в которых есть картинка: связь вида image на файл внутри docx, тип содержимого
-    файла - image/*, сам файл - PNG или JPEG по сигнатуре."""
+    файла - image/*, сам файл - PNG или JPEG, который декодер (Pillow) открывает и загружает целиком."""
+    import io
     import zipfile
+    from PIL import Image
     from lxml import etree
     W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
     A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
@@ -621,8 +648,15 @@ def pictures(path):
         if f not in names:
             return False
         ctype = over.get(f) or dflt.get(f.rsplit('.', 1)[-1].lower(), '')
-        head = z.read(f)[:8]
-        return ctype.startswith('image/') and (head.startswith(b'\x89PNG\r\n\x1a\n') or head.startswith(b'\xff\xd8\xff'))
+        if not ctype.startswith('image/'):
+            return False
+        try:
+            with Image.open(io.BytesIO(z.read(f))) as im:
+                fmt = im.format
+                im.load()
+        except (OSError, ValueError, SyntaxError, EOFError):
+            return False
+        return fmt in ('PNG', 'JPEG')
     good, errs = 0, []
     for k, p in enumerate(x for x in doc.iter(W + 'p')
                           if (x.find(f'{W}pPr/{W}pStyle') is not None
@@ -631,8 +665,49 @@ def pictures(path):
         if ids and all(image_ok(i) for i in ids):
             good += 1
         else:
-            errs.append(f'абзац рисунка № {k + 1}: нет картинки PNG или JPEG со связью вида image ({ids or "связей нет"})')
+            errs.append(f'абзац рисунка № {k + 1}: нет целой картинки PNG или JPEG со связью вида image '
+                        f'({ids or "связей нет"})')
     return good, errs
+
+
+def p3_pictures(path):
+    """Рисунки пункта 3 в docx - по порядку файлы figures/fig*.png (их сверяет с построенными заново figures.py --check):
+    последние P3_COUNT['fig'] абзацев Picture ссылаются ровно на одну картинку, побайтно равную своему файлу."""
+    import glob
+    import zipfile
+    from lxml import etree
+    W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+    A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
+    RN = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
+    z = zipfile.ZipFile(path)
+    doc = etree.fromstring(z.read('word/document.xml'))
+    rels = {r.get('Id'): r.get('Target') for r in etree.fromstring(z.read('word/_rels/document.xml.rels'))}
+    pics = [x for x in doc.iter(W + 'p') if x.find(f'{W}pPr/{W}pStyle') is not None
+            and x.find(f'{W}pPr/{W}pStyle').get(W + 'val') == 'Picture']
+    files = sorted(glob.glob(os.path.join(ROOT, 'figures', 'fig*.png')))
+    n = P3_COUNT['fig']
+    if len(files) != n or len(pics) < n:
+        return [f'рисунков пункта 3: файлов в figures/ {len(files)}, абзацев рисунков {len(pics)}, нужно {n}']
+    errs = []
+    for k, (p, f) in enumerate(zip(pics[-n:], files), 1):
+        ids = [b.get(RN + 'embed') for b in p.iter(A + 'blip')]
+        t = rels.get(ids[0], '') if len(ids) == 1 else ''
+        part = t.lstrip('/') if t.startswith('/') else 'word/' + t
+        if len(ids) != 1 or part not in z.namelist() or z.read(part) != open(f, 'rb').read():
+            errs.append(f'рисунок пункта 3 № {k}: картинка в docx не равна {os.path.relpath(f, ROOT)}')
+    return errs
+
+
+def body_kinds(path):
+    """В теле документа - только абзацы, таблицы и параметры раздела: блок другого вида (w:sdt и т. п.) дамп не
+    показывает, и проверки его бы не увидели. -> список ошибок."""
+    import zipfile
+    from collections import Counter
+    from lxml import etree
+    from dump_docx import q
+    body = etree.fromstring(zipfile.ZipFile(path).read('word/document.xml')).find(q('w:body'))
+    other = Counter(etree.QName(e).localname for e in body if e.tag not in (q('w:p'), q('w:tbl'), q('w:sectPr')))
+    return [f'в теле документа блоки, которых не видит дамп: {dict(other)}'] if other else []
 
 
 def matrix_delims(path):
@@ -721,13 +796,20 @@ def same_formulas(final, noai):
         if canon(x) != canon(y, sign):
             errs.append(f'формула Word варианта «без ИИ» отличается от чистовика: «{tx[:60]}» / «{ty[:60]}»')
             break
-    # десятичные числа обычного текста (вне формул и таблиц) по порядку, со знаком: правки «без ИИ» их не меняют
-
+    # десятичные числа обычного текста (вне формул и таблиц) по порядку, со знаком: правки «без ИИ» их не меняют.
+    # Текст берётся по структуре Word (узлы w:t абзацев вне таблиц; формулы - m:t, в него не входят), а не по дампу:
+    # в дампе «…» - и формула, и обычные кавычки
     def text_numbers(path):
+        import zipfile
+        from lxml import etree
+        from dump_docx import q
+        doc = etree.fromstring(zipfile.ZipFile(path).read('word/document.xml'))
         out = []
-        for l in dump(path):
-            if not l.startswith(('    ФОРМУЛА:', '  | ', '[ТАБЛИЦА:')):
-                out += [t for t in toks(re.sub(r'«[^»]*»', ' ', l.translate(plain))) if ',' in t]
+        for p in doc.iter(q('w:p')):
+            if any(a.tag == q('w:tbl') for a in p.iterancestors()):
+                continue
+            t = ''.join(x.text or '' for x in p.iter(q('w:t')))
+            out += [n for n in toks(t.translate(plain)) if ',' in n]
         return out
     na, nb = text_numbers(final), text_numbers(noai)
     if na != nb:

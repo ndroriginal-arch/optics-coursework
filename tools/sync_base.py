@@ -150,9 +150,12 @@ def main():
     # проверяется до записи: пока сверки нет, основа и BASE.json старые, и --check не сообщит об успехе
     over = over_build(data)
     acc = accepted(sys.argv, info['commit'])
+    if isinstance(acc, str):                          # ключ передан, а версия автора уже другая - до записи основы
+        print(acc + '. Основа и BASE.json не обновлены: сверьте эту версию и запустите снова.')
+        if over:
+            print(over_msg(info['commit']))
+        return 4
     if over and acc is not True and old.get('accepted_over_build') != info['commit']:
-        if isinstance(acc, str):
-            print(acc)
         print(over_msg(info['commit']))
         return 4
     if not base_ok:                                   # время файла - признак свежести сборки: без нужды не трогать
