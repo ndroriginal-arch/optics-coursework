@@ -48,8 +48,9 @@
 3. Методика - только учебник О.А. Евтихиевой «Геометрическая оптика» (МЭИ, 2021): `source/Евтихиева О А Прикладная оптика.pdf`.
    PDF - скан без текстового слоя; выписка формул с номерами страниц - `review/inputs/textbook_excerpts.md`, страницы
    в PNG - `review/inputs/pages/`. Ссылаться - на страницу и номер формулы или рисунка учебника.
-4. Документ: сдаваемый - `Никитин_Д.Р._КР_вариант10_испр.docx`; черновик с пометками для ревью -
-   `output/КР_черновик_с_пометками.docx`; текстовый дамп - `output/КР_черновик_дамп.txt`.
+4. Документ: сдаваемый - `Никитин_Д.Р._КР_вариант10_испр.docx`; второй вариант «без ИИ» -
+   `Никитин_Д.Р._КР_вариант10_испр_без_ИИ.docx` (признаки ИИ-текста и правки - `docs/ai_markers.md`); черновик с пометками
+   для ревью - `output/КР_черновик_с_пометками.docx`; текстовые дампы - `output/*_дамп.txt`.
 5. Расчёт - `calc/optics.py` -> `calc/results.json`; рисунки - `calc/figures.py` -> `figures/`; сборка - `calc/build_docx.py`.
 
 ---
@@ -105,7 +106,8 @@
 python tools/sync_base.py             # последняя версия автора из git -> source/КР_база_автора.docx
 python calc/optics.py                 # все расчёты -> calc/results.json
 python calc/figures.py                # рисунки пункта 3 -> figures/
-python calc/build_docx.py --all       # черновик с пометками (output/) и чистовик (корень), рендеры PDF
+python calc/build_docx.py --all       # черновик (output/), чистовик и вариант «без ИИ» (корень), рендеры PDF
+python tools/ai_markers.py            # признаки ИИ-текста в чистовике и варианте «без ИИ»
 python tools/check_all.py             # все проверки
 python tools/review.py --who both --name p3_r1 --dry-run   # команды ревью без запуска
 ```

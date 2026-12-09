@@ -8,8 +8,9 @@ python tools/check_all.py [--no-git]
 3. calc/audit_p12.py: числа пунктов 1-2 базы автора = расчёт.
 4. Документ свежий: чистовик и черновик новее results.json, базы автора, рисунков и скриптов сборки.
 5. calc/check_docx.py: нумерация, ссылки, числа пункта 3, пометки, рендер.
-6. Правило дефиса (CLAUDE.md): в своих скриптах и документах нет длинного и короткого тире (U+2014, U+2013).
-7. (без --no-git) tools/sync_base.py --check: нет новых коммитов автора в origin/main.
+6. tools/ai_markers.py --strict: в варианте «без ИИ» нет сильных признаков ИИ-текста (docs/ai_markers.md).
+7. Правило дефиса (CLAUDE.md): в своих скриптах и документах нет длинного и короткого тире (U+2014, U+2013).
+8. (без --no-git) tools/sync_base.py --check: нет новых коммитов автора в origin/main.
 Код возврата: 0 - всё в порядке, 1 - есть ошибки.
 """
 import glob
@@ -24,6 +25,7 @@ PY = sys.executable
 ENV = dict(os.environ, PYTHONUTF8='1')
 FINAL = os.path.join(ROOT, 'Никитин_Д.Р._КР_вариант10_испр.docx')
 DRAFT = os.path.join(ROOT, 'output', 'КР_черновик_с_пометками.docx')
+NOAI = os.path.join(ROOT, 'Никитин_Д.Р._КР_вариант10_испр_без_ИИ.docx')
 OWN = ['calc/*.py', 'tools/*.py', 'docs/*.md', 'CLAUDE.md', 'AGENTS.md', '.claude/rules/*.md', 'ai-clone/**/*.md',
        'review/review_*.md', 'review/inputs/*.md', 'retrospectives/*.md']
 DEPS = ['calc/results.json', 'source/КР_база_автора.docx', 'calc/build_docx.py', 'calc/omml.py', 'figures/*.png']
@@ -64,7 +66,7 @@ def main():
     # 4
     deps = [p for d in DEPS for p in glob.glob(os.path.join(ROOT, d))]
     newest = max(deps, key=os.path.getmtime)
-    stale = [os.path.relpath(x, ROOT) for x in (FINAL, DRAFT)
+    stale = [os.path.relpath(x, ROOT) for x in (FINAL, DRAFT, NOAI)
              if not os.path.exists(x) or os.path.getmtime(x) < os.path.getmtime(newest)]
     step('документ собран после последних изменений', not stale,
          f'устарели {stale} (новее: {os.path.relpath(newest, ROOT)}) - python calc/build_docx.py --all' if stale else '')
@@ -73,7 +75,10 @@ def main():
     step('документ: нумерация, ссылки, числа, пометки, рендер', code == 0, out.splitlines()[-1] if out else '')
     if code:
         print('\n'.join('     ' + l for l in out.splitlines() if 'ОШИБКА' in l))
-    # 6 - свои файлы; README (автор), ответы рецензентов, промпты прошлых кругов и дампы документа не проверяются
+    # 6
+    code, out = run(['tools/ai_markers.py', '--strict', NOAI])
+    step('вариант «без ИИ»: нет сильных признаков ИИ-текста', code == 0, out.splitlines()[-1] if out else '')
+    # 7 - свои файлы; README (автор), ответы рецензентов, промпты прошлых кругов и дампы документа не проверяются
     own = [p for g in OWN for p in glob.glob(os.path.join(ROOT, g), recursive=True)]
     dash = []
     for p in own:
@@ -82,7 +87,7 @@ def main():
         if k:
             dash.append(f'{os.path.relpath(p, ROOT)} ({k})')
     step('правило дефиса: нет тире в своих файлах', not dash, ', '.join(dash))
-    # 7
+    # 8
     if '--no-git' not in sys.argv:
         code, out = run(['tools/sync_base.py', '--check'])
         step('нет новых коммитов автора в origin/main', code == 0, out.splitlines()[-1] if out else '')

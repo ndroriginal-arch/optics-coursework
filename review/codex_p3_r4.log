@@ -1,0 +1,1988 @@
+OpenAI Codex v0.170.0
+--------
+workdir: C:\Users\Administrator\Desktop\optics-coursework
+model: gpt-6.2-astra
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: high
+reasoning summaries: none
+session id: 01a25a4d-80fa-7bf2-82ff-dcfcfb8252a7
+--------
+user
+Ты - независимый рецензент курсовой работы по прикладной оптике (НИУ «МЭИ», вариант № 10: параксиальный расчёт
+склеенного дуплета). Только читай файлы, ничего не изменяй и не создавай; отвечай по-русски. Правило проекта
+(AGENTS.md, раздел 2, п. 6): в ответе только дефис «-», без длинного и короткого тире (U+2014, U+2013).
+
+Это четвёртый круг - подтверждение правок круга 3. В круге 3 ты дал «принято с замечаниями» и 3 мелких замечания
+(`review/codex_p3_r3.md`); Antigravity - «принято». Что сделано (`review/review_p3.md`, раздел «Круг 3»):
+1. После (46): «d₁ + d₂ + S′P′ = 4,0 - 2,365311 = 1,635 мм» (знак - по проверке).
+2. Там же: «Он прямой, поскольку β_ОР2 > 0, и немного больше апертурной диафрагмы, поскольку β_ОР2 = 1,003519 > 1».
+3. Выводы автора «подтверждает правильность» в п. 1.2 и 1.3 - рекомендация автору Р6 (`docs/audit_p1_p2.md`); в
+   заключении (текст этой работы) вывод о правильности - только «совпадением результатов двух независимых методов
+   (таблица 4)», без ссылки на нормировку.
+После круга 3, по решению пользователя (оформление):
+4. Сборка заменяет дефисом длинное и короткое тире и в пунктах 1-2 автора - 16 мест (подписи рисунков 1-6 и таблиц
+   1-6, «k = 3 - номер…», «поверхности - равной…», «ОП₂ - с плоскостью…», «Лагранжа-Гельмгольца»).
+5. Исходные файлы перенесены из корня в `source/`: задание, учебник, разбор автора к защите.
+
+Материалы: `output/чистовик_дамп.txt`, `output/КР_черновик_дамп.txt`,
+`output/render/Никитин_Д.Р._КР_вариант10_испр.pdf`, `Никитин_Д.Р._КР_вариант10_испр.docx`, `docs/audit_p1_p2.md`,
+`review/review_p3.md`, `calc/results.json`, `calc/build_docx.py` (метод `_hyphens`).
+
+Что проверить:
+1. Правки 1-3 верны и закрывают твои замечания круга 3.
+2. Замена тире в тексте автора (4) не изменила смысла и не дала мест, где дефис можно прочесть как минус или как перенос
+   (особенно рядом с формулами и числами); в документе нет U+2014 и U+2013; минусы U+2212 в таблицах не затронуты.
+3. Перенос исходников (5) не оставил в проекте ссылок на старые пути, которые что-то ломают.
+
+Формат ответа (AGENTS.md, раздел 6, п. 3): первая строка - вердикт «принято», «принято с замечаниями» или
+«не принято»; затем замечания (что не так, где, почему, как исправить «Было / Стало», уровень); затем «Что проверено и
+верно». Новые замечания - только с доводом.
+
+codex
+Проверю правки по чистовику, черновику и расчёту. Для проверки оформления использую навыки работы с Word и PDF. Все проверки выполню в режиме чтения.
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Get-Content -Raw -Encoding utf8 'C:/Users/Administrator/.codex/plugins/cache/openai-primary-runtime/pdf/26.1208.11412/skills/pdf/SKILL.md'" in C:\Users\Administrator\Desktop\optics-coursework
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "rg --files --hidden -g '"'!.git'"' -g '"'!.env*'"' -g '"'!*secret*'"' -g '"'!*token*'"' -g '"'!*credentials*'"' -g '"'!*.key'"' -g '"'!*.pem'"'" in C:\Users\Administrator\Desktop\optics-coursework
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Get-Content -Raw -Encoding utf8 'C:/Users/Administrator/.codex/plugins/cache/openai-primary-runtime/documents/26.1208.11412/skills/documents/SKILL.md'" in C:\Users\Administrator\Desktop\optics-coursework
+ succeeded in 4316ms:
+---
+name: "pdf"
+description: "Read, create, inspect, render, and verify PDF files where visual layout matters, including fillable AcroForms. Use Poppler rendering plus Python tools such as reportlab, pdfplumber, and pypdf for generation and extraction."
+---
+
+# PDF Skill
+
+## When To Use
+
+- Read or review PDF content where layout and visuals matter.
+- Create PDFs programmatically with reliable formatting.
+- Fill and validate interactive PDF forms.
+- Validate final rendering before delivery.
+
+## Workflow
+
+1. Prefer visual review: render PDF pages to PNGs and inspect them.
+   - Use `pdftoppm` from the bundled runtime or system Poppler when available.
+   - If unavailable, install Poppler or ask the user to review the output locally.
+2. Use `reportlab` to generate PDFs when creating new documents.
+3. Use `pdfplumber` or `pypdf` for text extraction and quick checks; do not rely on text extraction for layout fidelity.
+4. After each meaningful update, re-render pages and verify alignment, spacing, and legibility.
+
+### Preserve Chinese, Japanese, and Korean text
+
+For an editable HTML report and its PDF, print the same HTML with its print styles and fonts when browser printing is available. If the fallback draws text with PyMuPDF and embeds a Noto CJK OpenType/CFF face, start from the original face for each weight. When subsetting with FontTools before embedding, retain the glyph IDs. Its default subset renumbers glyphs while the CFF character IDs retain their original values. The PDF can then extract the intended text and paint unrelated glyphs or blank space.
+
+```python
+from fontTools import subset
+
+subsetter = subset.Subsetter(options=subset.Options(retain_gids=True))
+subsetter.populate(text=all_drawn_text)  # Include headings, labels and page numbers.
+subsetter.subset(face)
+```
+
+For this PyMuPDF fallback, save and embed the resulting face. Poppler can display the intended text even when other viewers paint the wrong glyphs. Reopen the final PDF in PyMuPDF, render a page containing each font and weight with `page.get_pixmap()`, and read a representative source phrase in the saved images. If any characters differ from the source, regenerate with the original face or an embedded TrueType font covering the text and check the images again.
+
+## Fill And Validate AcroForms
+
+Visual review alone is not a correctness check for a fillable PDF. A page `/Widget` annotation can render a value from its appearance stream while the canonical `/AcroForm/Fields` tree is missing or contains a stale value.
+
+1. Keep the result interactive by default; set `flatten=True` only when the user explicitly requests a completed, static form. Preserve the source PDF, and do not flatten a signed PDF without an explicit workflow decision.
+2. Inspect both representations before filling: enumerate fields from `reader.get_fields()` and `/Widget` annotations from every page's `/Annots`, following `/Parent` and `/Kids`. If a widget and a canonical field have the same name but are distinct objects with no `/Parent` relationship, do not call `reattach_fields()` blindly: it can create a second top-level field with the same name. Report the ambiguity or produce a static result.
+3. Recover genuinely orphaned widgets, fill all pages, and write the result with `pypdf`:
+
+```python
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import NameObject
+
+reader = PdfReader(input_pdf)
+writer = PdfWriter()
+writer.clone_document_from_reader(reader)
+
+# Restores widgets that are missing from /AcroForm/Fields.
+writer.reattach_fields()
+fields = writer.get_fields() or {}
+missing = set(expected_values) - set(fields)
+if missing:
+    raise ValueError(f"Form fields not found after repair: {sorted(missing)}")
+
+values_to_write = dict(expected_values)
+if flatten:
+    # Paint every existing value before removing every widget.
+    values_to_write = {
+        name: field.get("/V", "/Off" if field.get("/FT") == "/Btn" else "")
+        for name, field in fields.items()
+    }
+    values_to_write.update(expected_values)
+
+writer.update_page_form_field_values(
+    None, values_to_write, auto_regenerate=False, flatten=flatten
+)
+
+if flatten:
+    # pypdf's flatten=True paints appearances but does not remove widgets.
+    writer.remove_annotations(subtypes="/Widget")
+    writer.root_object.pop(NameObject("/AcroForm"), None)
+
+with open(output_pdf, "wb") as stream:
+    writer.write(stream)
+```
+
+4. Reopen the written PDF before delivery. For an interactive result, require every expected field to be present in `get_fields()` with the expected `/V`, enumerate page widgets again, and confirm their effective `/V` (the widget value or inherited `/Parent` value) agrees. Confirm each updated widget has a non-empty `/AP` `/N` appearance and render the final pages to catch stale or clipped appearances. Do not rely on `/NeedAppearances` or a successful PNG render as proof that logical field data was updated.
+5. For a flattened result, require zero `/Widget` annotations and no remaining `/AcroForm` field tree after reopening, then render the final pages. Keep an editable copy when the user may need to revise the form.
+
+## Temp And Output Conventions
+
+- Use `tmp/pdfs/` for intermediate files; delete them when done.
+- Write final artifacts under `output/pdf/` when working in this repo.
+- Keep filenames stable and descriptive.
+
+## Dependencies
+
+Prefer the Codex bundled workspace/runtime dependencies when available. The primary runtime is expected to include:
+
+- Python packages: `reportlab`, `pdfplumber`, `pypdf`
+- Rendering tools: `pdftoppm` and `pdfinfo` from Poppler
+
+If a dependency is missing, install only what is needed.
+
+Python packages:
+
+```bash
+uv pip install reportlab pdfplumber pypdf
+```
+
+If `uv` is unavailable:
+
+```bash
+python3 -m pip install reportlab pdfplumber pypdf
+```
+
+System tools for rendering:
+
+```bash
+# macOS (Homebrew)
+brew install poppler
+
+# Ubuntu/Debian
+sudo apt-get install -y poppler-utils
+```
+
+If installation is not possible in this environment, tell the user which dependency is missing and how to install it locally.
+
+## Environment
+
+No required environment variables.
+
+## Rendering Command
+
+```bash
+pdftoppm -png "$INPUT_PDF" "$OUTPUT_PREFIX"
+```
+
+## Quality Expectations
+
+- Maintain polished visual design: consistent typography, spacing, margins, and section hierarchy.
+- Avoid rendering issues: clipped text, overlapping elements, broken tables, black squares, or unreadable glyphs.
+- Charts, tables, and images must be sharp, aligned, and clearly labeled.
+- Use ASCII hyphens only. Avoid U+2011 and other Unicode dashes.
+- Citations and references must be human-readable; never leave tool tokens or placeholder strings.
+
+## Final Checks
+
+- Do not deliver until the latest PNG inspection shows zero visual or formatting defects.
+- Confirm headers, footers, page numbering, and section transitions look polished.
+- Keep intermediate files organized or remove them after final approval.
+
+## Final response
+
+### Final Response Citations
+
+- **Create/edit:** for created or edited PDFs, cite each final deliverable exactly once with `purpose="output"`, in its own paragraph. Briefly describe the result without repeating its filename, path, or link. Never put output directives inside prose or list items.
+- **Q&A and summaries:** Every file whose contents you summarize or use to support an answer MUST receive a `:codex-file-citation{...}` with `purpose="source"` in the final response. Use the source citation in place of the filename, wherever the filename would appear. Do not write the filename separately and append its citation at the end. Files merely inspected but not used in the answer need no citation. Do not emit output citations for unchanged files or read-only answers.
+
+- Emit `:codex-file-citation{...}` directly, without backticks, code fences, or a Markdown-link wrapper. Use verified targets only. No need to cite or reference intermediate work.
+
+For file citations, set `path` to the verified absolute file path on the task host. Omit `mode`.
+
+Some illustrative examples, real responses use verified targets outside code fences.
+
+```text
+:codex-file-citation{path="/absolute/path/review.pdf" purpose="output"}
+```
+
+```text
+The review of :codex-file-citation{path="/absolute/path/review.pdf" purpose="source"} is due Friday.
+```
+
+
+### Additional Citation Guidance
+
+For PDF Q&A, inspect complete relevant pages and preserve material headings, table/figure labels, footnotes, sources, and sample sizes. PDF citations support only plain file citations; do not add `artifact_kind`, `page_number`, or other locators.
+
+
+ succeeded in 4300ms:
+---
+name: documents
+description: Read, create, edit, redline, and comment on Word (.docx) documents. Render and inspect each page before delivering a created or edited document.
+---
+
+# Documents
+
+Create and edit `.docx` files with native document structure. Follow the user's requested format and scope; preserve an existing document's styles, citation convention, and structure during scoped edits. Make local changes rather than rewriting the whole document. Use real Word comments and tracked changes when requested.
+
+## Tools
+
+- Resolve the bundled Node/Python runtimes and packages through `load_workspace_dependencies` or the runtime skill. Use those paths rather than system runtimes, global packages, or repository installs. Run builders from a writable workspace or temporary directory.
+- Use `python-docx` for ordinary authoring and the bundled OOXML helpers for features such as comments, tracked changes, hyperlinks, and fields. See [creation and editing](tasks/create_edit.md) for implementation details.
+
+## Layout
+
+Follow the user's instructions and any supplied template or reference. For scoped edits, match the existing document and change only the requested content; do not apply new-document defaults or restyle unrelated material.
+
+
+### Template following
+
+Open the [template picker](references/template-elicitation.md) only when the user explicitly asks to browse or upload templates. Use a supplied template directly.
+
+Preserve the template's fonts, character formatting, spacing, paragraph patterns, page setup, and intentional blank paragraphs unless the user requests a change. Fonts may be applied directly to text runs: retain both paragraph and run properties when replacing text. Do not delete formatted runs and recreate plain text. See [format-preserving text replacement](tasks/create_edit.md#preserve-template-formatting-when-replacing-text).
+
+- When a retained DOCX controls the design, read [template distillation](template-distill.md) and [template creation](template-create.md). Keep the reference and task-local `artifact.md` together. The reference takes precedence over the defaults below.
+
+### New document default styles
+
+Use these defaults only for a new document with no template, reference, or visual direction:
+
+- **Page and type:**  US Letter, portrait, with 1-inch margins on all sides.
+- **Font:** Use Times New Roman throughout, including titles, headings, body, tables, captions, headers/footers, and notes. Set 12 pt body text; use smaller text only for readable secondary material. Set fonts on the styles in use and clear conflicting theme-font attributes.
+- **Title and headings:** Use a concise title naming the subject and purpose, ideally on one line. Use native `Title` and `Heading` styles, with black text and no decorative rules or underlining. Start with a 17-19 pt title and 15 pt main headings. Headings should identify their section's subject or supported finding; omit trailing periods.
+- **Spacing:** Start with 1.1 line spacing, 0 pt before and 6 pt after body paragraphs. Leave one body-line gap before main sections and 6 pt after headings. Use either paragraph spacing or a blank paragraph for the gap, not both.
+- **Structure:** Use prose for explanations, consistent formatting for comparable roles or options, and tables for items with the same fields or for numeric comparisons. Present summaries as plain paragraphs without shaded boxes.
+- **Page flow:** Keep headings with their next paragraph and captions with their exhibits. Let content flow; use manual breaks only where the document's structure needs them. Avoid stranded headings, blank pages, and large accidental gaps. If needed, use a plain centered page-number field. Edit or reflow crowded content before shrinking type.
+- **Tables:** Fit deliberate column widths within the margins, giving prose more room. Use light-gray borders (`#D9D9D9`), a gray or blue header with contrasting text, and pale alternating rows when using a dark header. Left-align prose, right-align comparable numbers, and align headings with their contents. Include units and periods. Add cell padding, let rows expand, and repeat the header across pages. Keep each header row with its first data row; check that every header label is visible and legible in the render. Top-align long entries; vertically center short ones.
+- **Separators:** Do not use use dots ( or �) or pipes (|) to separate titles, labels, or metadata. Use words, commas, semicolons, or line breaks instead. Use native bullets or numbering for lists.
+
+When setting up these defaults in `python-docx`, disable the blue bottom border in the native `Title` style before adding the title.
+
+```python
+from docx.oxml.ns import qn
+
+title_style = doc.styles["Title"]
+for border in title_style.element.xpath("./w:pPr/w:pBdr/w:bottom"):
+    border.set(qn("w:val"), "nil")
+```
+
+For placeholders, correspondence, and signature blocks, consult the optional [style details](style_guidelines.md). For each handwritten signature, reserve at least 0.6 inches of clear vertical space above the signature line, with the printed name, role, and date below it. Keep each signer's fields together; shorten or reflow nearby prose rather than compressing the signing space.
+
+### Citations and source links inside the document
+
+Follow the user's requested citation style or the convention in the supplied template or example. Otherwise, choose based on the document's purpose and audience.
+
+- For everyday documents, including internal memos, project updates, and working drafts, use direct hyperlinks. Link each distinct source once, at the first substantive claim it supports. Repeat the link only if a later section would otherwise leave the reader unsure which source supports a claim. Use the source name or a short phrase from the claim as the link text. Point to the relevant passage when possible. If a bullet names several sources, link each name to its own source. If there's no link the reader can use, give a short source title and locator.
+- For formal documents where readers expect a bibliographic record, such as a research report prepared for publication, use Chicago-style citations in Word's built-in footnotes. Place the superscript immediately after the supported claim. Include the author or organization, source title (linked when available), and relevant page, section, or worksheet rows.
+
+Cite sourced facts at first use. One link or note can cover related claims from the same source. Repeat citations only when needed to make attribution clear. Do not append full-size source labels to paragraphs or bullets. Never paste chat-only citation markup, such as `:codex-file-citation{...}` into the Word document.
+
+## Writing
+
+Before drafting or revising prose, read the short [writing guide](writing_quality.md). For scoped edits, consult only the guidance relevant to the requested change.
+
+Choose domain guidance by the work the reader needs to do:
+
+| Domain | When to use it |
+| --- | --- |
+| [Consulting](references/consulting.md) | Optional guidance for drafting consulting or advisory memos, including organizational design, process redesign, and diligence work. |
+| [Finance](references/finance.md) | Optional guidance for explaining results, assessing forecasts, or supporting a financial decision. |
+| [Sales and Marketing](references/gtm.md) | Optional guidance for positioning, offers, and commercial decisions. |
+| [Legal and tax](references/legal-tax.md) | Optional guidance for legal analysis, agreements, tax questions, and formal correspondence. |
+
+User instructions and supplied templates take precedence.
+
+
+## Review and delivery
+
+Before final formatting, revise the draft using the [writing guide](writing_quality.md). Check that the title states the subject and purpose, the opening speaks in the author's voice to the reader's decision or need, and distinct responsibilities are easy to find. Cut procedural detail and repetition that obscure the point. Read for natural flow, preserving the reasoning, qualifications, and supplied facts. For scoped edits, review only the changed passages.
+
+When sourced body text calls for native footnotes, run the focused note check and fix failures:
+
+```bash
+python scripts/footnotes_report.py output.docx --require-footnotes
+```
+
+This catches missing footnotes, unresolved references and empty or duplicate notes; it does not establish citation coverage or factual support. Check sourced bullets as well as paragraphs, including in FAQs and speaking notes. For direct hyperlinks, check that the linked words in the saved document point to the intended sources.
+
+Before delivering a created or edited document, render the final DOCX and inspect every page at 100% zoom:
+
+```bash
+python render_docx.py input.docx --output_dir rendered
+```
+
+Use the bundled Python path for this command. Use only the bundled LibreOffice resolved through the workspace dependencies, not a desktop installation. See [rendering](tasks/verify_render.md) and [renderer troubleshooting](troubleshooting/libreoffice_headless.md) when needed.
+
+Check page breaks, clipping, overlap, missing glyphs, table wrapping, and headers/footers. For template-based work, compare the rendered fonts and spacing with the reference, including body text and emphasized spans. When citations apply, check that each sourced paragraph, list, and exhibit has a citation whose scope reaches it; repair missing attribution as well as broken markers. Check note readability, spacing around linked text, and source links. For documents to be signed, verify in the render that each signature line has the required clear space above it and that the whole signer block stays together. Correct defects and re-render before delivery. Render earlier during authoring when useful to resolve layout uncertainty; the required gate is the final document.
+
+Rendering does not establish factual support or validate invisible document structures. Read the supporting source passages. For comments and tracked changes, verify the relevant OOXML anchors, relationships, and content types as well as the visible result. Use focused diagnostic helpers when the task or an observed defect calls for them; a full audit suite is not required for every document.
+
+Deliver the requested final artifact. Keep render images, diagnostic reports, and intermediate PDFs internal unless requested. Tell the user about material limitations without adding process commentary to the document.
+
+## Task specific implementation guides
+
+These files contain instructions and supporting scripts for particular Word operations. Read the relevant guide before performing an operation below; ordinary edits do not require reading the whole package.
+
+| When you need to: | Read: |
+| --- | --- |
+| Extract or inspect document content | [Reading and reviewing](tasks/read_review.md) |
+| Transfer data between spreadsheets and Word tables | [Tables and spreadsheets](tasks/tables_spreadsheets.md) |
+| Create or edit a native Word chart | [Editable charts](tasks/tables_spreadsheets.md#editable-word-charts) |
+| Add or manage comments | [Comments](tasks/comments_manage.md) |
+| Add tracked changes | [Tracked changes](ooxml/tracked_changes.md) |
+| Accept or reject tracked changes | [Accepting and rejecting changes](tasks/clean_tracked_changes.md) |
+| Insert footnotes or endnotes | [Footnotes and endnotes](tasks/footnotes_endnotes.md) |
+| Insert hyperlinks | [Hyperlinks](ooxml/hyperlinks_and_fields.md#hyperlinks) |
+| Add headers or footers | [Headers and footers](ooxml/hyperlinks_and_fields.md#headers-and-footers) |
+| Insert page numbers | [Page-number fields](ooxml/hyperlinks_and_fields.md#page-number-field) |
+| Refresh fields that show stale page numbers or references | [Updating fields](tasks/fields_update.md) |
+| Add or edit mathematical equations | [Equations](tasks/equations.md) |
+| Set up heading levels or numbering | [Heading hierarchy and numbering](tasks/headings_numbering.md) |
+| Change page size, orientation, or margins by section | [Sections and page layout](tasks/sections_layout.md) |
+| Fix inconsistent formatting | [Style cleanup](tasks/style_lint_normalize.md) |
+| Apply a requested template's style definitions | [Applying style packs](tasks/templates_style_packs.md) |
+| Place images | [Images and positioning](tasks/images_figures.md) |
+| Add numbered captions or cross-references | [Captions and cross-references](tasks/captions_crossrefs.md) |
+| Add a table of contents | [Table of contents](tasks/toc_workflow.md) |
+| Link to locations within the document | [Internal navigation](tasks/navigation_internal_links.md) |
+| Create or fill editable form fields | [Form controls](tasks/forms_content_controls.md) |
+| Check document accessibility | [Accessibility](tasks/accessibility_a11y.md) |
+| Remove personal metadata | [Metadata cleanup](tasks/privacy_scrub_metadata.md) |
+| Redact or anonymize content | [Redaction](tasks/redaction_anonymization.md) |
+| Restrict document editing | [Document protection](tasks/protection_restrict_editing.md) |
+| Add or remove watermarks | [Watermarks](tasks/watermarks_background.md) |
+| Combine documents | [Merging documents](tasks/multi_doc_merge.md) |
+| Compare document versions | [Comparing documents](tasks/compare_diff.md) |
+
+## Final response
+
+- For created or edited documents, cite each final deliverable exactly once with `purpose="output"`, in its own paragraph. Describe the result without repeating its filename, path, or link. Do not put output directives inside prose or lists.
+- For Q&A and summaries, cite each file used to support the answer with `purpose="source"`, in place of its filename. Files merely inspected need no citation. Do not emit output citations for unchanged files.
+- Emit `:codex-file-citation{...}` directly, without code fences, backticks, or a Markdown-link wrapper. Set `path` to a verified absolute path on the task host and omit `mode`.
+
+Example syntax (use actual verified paths):
+
+```text
+:codex-file-citation{path="/absolute/path/review.docx" purpose="output"}
+```
+
+For page-specific evidence, inspect the complete relevant page, including headings, table labels, notes, and sample sizes. Use a page number verified against the latest render inside a substantive sentence:
+
+```text
+The rollout depends on security approval, as described in :codex-file-citation{path="/absolute/path/review.docx" purpose="source" artifact_kind="document" page_number="4"}.
+```
+
+Document locators support only `page_number`; otherwise use a plain source citation. Do not invent paragraph, table, cell, or other object IDs.
+
+
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command 'Get-Content -Raw -Encoding utf8 review/codex_p3_r3.md' in C:\Users\Administrator\Desktop\optics-coursework
+ succeeded in 941ms:
+�ਭ�� � ����砭�ﬨ
+
+��।������ ��। (53), ����⠭���� � (52) � (55), �뢮� �㤨� �1 � ������� ⠡���� 9 ��ࠢ���� ��୮. �� ���쬨 ����砭�� ��ண� ��㣠 ᥬ� ������� ���������. ����砭�� Codex �� ���㣫���� ������ ���筮. ��᫥��� १����� �㭪� 3 ����.
+
+### ����砭��
+
+1. **������. �㭪�� 3.1 � 3.2, ����� ��᫥ (46).** �����ઠ ���頥� ���� ������ � �஬������� ����稭. �� ������� ��������� ��室���� ��窠 �� ��ࢮ� �����孮�� � ����⠭���� ��⠫��� `4,0 - 2,365 = 1,635 ��`. ����� `2,365` �㦨� �஬����筮� ����稭��. **�뫮** - `4,0 - 2,365 = 1,635 ��`. **�⠫�** - `4,0 - 2,365311 = 1,635 ��`. �������� ࠢ�� `1,634689 ��`, ���⮬� �����⠭�� �⮣ � ���� <=> �� �ࠢ��� �. 3.1 ��࠭�����.
+
+2. **������. �㭪� 3.2, �� �� �����.** � ����� <?��2 > 0 - �� ��אַ� � ������� ����� ������୮� ����ࠣ��> ���� 㢥��祭�� ���᭮�뢠�� �ਥ���� ��窠. ��� �뢮�� � ࠧ��� �ॡ���� �ࠢ����� � �����楩. **�뫮** - <?��2 > 0 - �� ��אַ� � ������� ����� ������୮� ����ࠣ��>. **�⠫�** - <��箪 ��אַ�, ��᪮��� ?��2 > 0. ��� ������� ������� ����� ������� ��, ��᪮��� ?��2 = 1,003519 > 1>. ��� �뢮�� ᮣ�������� � (44) � (45).
+
+3. **������. ����᪨� ⥪��, �㭪�� 1.2 � 1.3.** � ����� ����� �뢮� <���⢥ত��� �ࠢ��쭮��� ���᫥���> �� �믮������� �஢�ન. ������⢮ `f? = -f` ��࠭���� � �� ��饩 �訡�� � ���㫥 ����� 䮪���� ����ﭨ�. � �. 1.3 ��砫쭠� ���� ���� ࠢ��� `f?`, 㦥 ���������� �� (2). ��-�� ��������� ���� (1) ⠪�� �롮� ���ந������ ������� ��室��� 㣮� � ������ 䮪���� ��१��. **�뫮** - ��騩 �뢮� � �ࠢ��쭮�� �����. **�⠫� ��� �. 1.2** - <����祭�� 䮪��� ����ﭨ� 㤮���⢮���� ᮮ⭮襭�� `f? = -f` ��� ��⥬� � ������>. **�⠫� ��� �. 1.3** - <�� ��࠭��� ��ନ஢�� ����祭� �������� ��室��� 㣮� � ���� ���>. �� ४�������� �����. ������ᨬ�� ᢥઠ ��न������ ������⮢ �ਢ����� � ⠡��� 4.
+
+### �� �஢�७� � ��୮
+
+- **��।������ ��। (53).** �������� ��� ��室�� � �ᥢ�� ��� ����ࠦ���� A?. ��१ �ࠩ ������� ��室���� ��窠 ��室�� ���⭮� �த������� ��襤襣� �� �㯫�� ���. ������ ��� ��砩 �।�ᬮ�७ ��।������� �� �. 40 �祡����. :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/review/inputs/pages/p40.png" purpose="source"}
+- **����⠭���� � �����.** � (52) �� �����⠭�� �᫠� ����砥��� `-0,523782 - 0,221443 ? 88,240526 = -20,064028799018 ��`, �� �����㣫�� ����� `-20,064034490 ��`. ��� ���祭�� ���� **-20,064 ��**. � (55) ��⭮� `0,080000 / 2,006403` ���� `0,0398723487`, � ��������᪠� ����⠭���� (54) ���� `0,0398723374`. ��� ���祭�� ���� **0,039872**. � (52), (54) � (55) ���� <=> ᮮ⢥����� �ਭ�⮬� �ࠢ���. :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/calc/results.json" purpose="source"}
+- **�㤨� �1 � ४�������� �5.** ������ 6 ���⢥ত��� ��������� ����ࠦ���� � �����筮� 㢥��祭��. �� ᮯ�殮��� `B = 0`, ���⮬� ��।���⥫� `AD = 1` ᠬ �� ᥡ� �� �஢���� `C`. ��ࠢ����� �뢮� ��᫥ (26) �祭. � (22) ��������� �����⥫� ���� `-0,498406`, � �����㣫�� ���� `-0,498404` ��᫥ ���㣫����. �⮣ ���� ��७, ��宦����� � ��ࠦ��� � �5. :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/docs/audit_p1_p2.md" purpose="source"}
+- **������ 9 � �㬥���.** ������� 㪠���� ��� ��� ����� �⮫�殢, ������ `?n` � `?(?n)` � ࠤ�����. � �୮���� � ��⮢��� ���������� �� 29 ����஢ �� (27) �� (55), ����� �� ������ ࠧ�. � ��⮢�� PDF �� �. 23-26 ������ ⠡��� 9, ��।������ � ����⠭���� (52)-(55). :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/output/render/����⨭_�.�._��_��ਠ��10_���.pdf" purpose="source"}
+- **�⢥�� Antigravity ��� �ࠢ�� ���᭮����.** � �. 1.4 � �. 2.2 ᯮ�� �।������� ��������� � ������ ���㬥�� �� ������ ࠧ�. ����� ���ந�������� � �஬�� ��ண� ��㣠. ������ � ��ࢮ� ��ப� (33) �����⨬�, ��᪮��� ࠧ����� ��� ����� ��� `L?` ����� ������ �।�������. :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/review/prompt_agy_p3_r2.md" purpose="source"} :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/output/��_�୮���_����.txt" purpose="source"} :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/output/��⮢��_����.txt" purpose="source"}
+
+ exited 1 in 8950ms:
+rg : The term 'rg' is not recognized as the name of a cmdlet, function, script file, or operable program. Check the 
+spelling of the name, or if a path was included, verify that the path is correct and try again.
+At line:2 char:1
++ rg --files --hidden -g '!.git' -g '!.env*' -g '!*secret*' -g '!*token ...
++ ~~
+    + CategoryInfo          : ObjectNotFound: (rg:String) [], CommandNotFoundException
+    + FullyQualifiedErrorId : CommandNotFoundException
+ 
+
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Console]::OutputEncoding
+$env:PYTHONIOENCODING='"'utf-8'
+Get-Content -Encoding utf8 -Raw 'C:/Users/Administrator/.codex/plugins/cache/openai-primary-runtime/documents/26.1208.11412/skills/documents/tasks/read_review.md'
+Select-String -Path review/review_p3.md,docs/audit_p1_p2.md,calc/build_docx.py -Pattern 'Круг 3|Р6|_hyphens|2,365311|1,003519' -Context 1,2 -Encoding utf8" in C:\Users\Administrator\Desktop\optics-coursework
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Console]::OutputEncoding
+$env:PYTHONIOENCODING='"'utf-8'
+Get-Content -Raw -Encoding utf8 review/codex_p3_r3.md
+Get-Content -Raw -Encoding utf8 calc/results.json | Select-String -Pattern '.' | ForEach-Object {"'$_.Line} | Select-Object -First 1' in C:\Users\Administrator\Desktop\optics-coursework
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Console]::OutputEncoding
+$env:PYTHONIOENCODING='"'utf-8'
+Get-ChildItem -Force -Name
+Get-Command python,pdftotext -ErrorAction SilentlyContinue | Select-Object Name,Source
+python -B -c \"import importlib.util as u;print({m:bool(u.find_spec(m)) for m in ['fitz','pypdf','PIL','lxml']})\"" in C:\Users\Administrator\Desktop\optics-coursework
+ succeeded in 0ms:
+Cannot create type. Only core types are supported in this language mode.
+At line:2 char:1
++ [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : CannotCreateTypeConstrainedLanguage
+ 
+# Task: Read / review an existing DOCX
+
+## What to review
+- Layout: page breaks, margins, clipping/overlap
+- Typography: heading hierarchy, font consistency, line spacing
+- Tables/figures: alignment, legibility, truncation
+- Redlines: do tracked insertions/deletions show up?
+- Comments: do they exist (structurally), even if they don't render?
+
+## Primary method: DOCX  PNG(s) (internally via PDF)
+
+### Preferred: use the packaged renderer
+This is the "golden path" because it handles the container-safe LibreOffice profile + HOME automatically and normalizes output names to `page-<N>.png`.
+
+```bash
+python render_docx.py /mnt/data/input.docx --output_dir /mnt/data/out
+# If debugging LibreOffice:
+python render_docx.py /mnt/data/input.docx --output_dir /mnt/data/out --verbose
+# Optional: also write <input_stem>.pdf to --output_dir (for debugging/archival):
+python render_docx.py /mnt/data/input.docx --output_dir /mnt/data/out --emit_pdf
+```
+
+### Manual method (only if debugging)
+Use a unique LibreOffice profile + writable HOME (containers are prone to profile permission/locking issues):
+
+```bash
+OUTDIR=/mnt/data/out
+INPUT=/mnt/data/input.docx
+BASENAME=$(basename "$INPUT" .docx)
+LO_PROFILE=/mnt/data/.lo_profile_${BASENAME}_$$
+mkdir -p "$OUTDIR" "$LO_PROFILE"
+
+HOME="$LO_PROFILE" soffice --headless -env:UserInstallation=file://"$LO_PROFILE" \
+  --convert-to pdf --outdir "$OUTDIR" "$INPUT"
+
+# Manual naming: produces "$OUTDIR/$BASENAME-1.png", "$OUTDIR/$BASENAME-2.png", ...
+pdftoppm -png "$OUTDIR/$BASENAME.pdf" "$OUTDIR/$BASENAME"
+```
+
+### Success criteria
+- Page images exist for each page
+- Spot-check page count and representative pages
+
+**Note:** LibreOffice sometimes prints scary-looking stderr (e.g., `error : Unknown IO error`) even when output is correct. Prefer file existence + visual inspection over stderr content.
+
+### Visually inspect every page
+Focus on:
+- clipped/overlapping text
+- tables that wrap unexpectedly
+- inconsistent fonts/sizes
+- misplaced headers/footers
+
+## Notes on redlines vs comments
+- **Tracked changes** (insertions/deletions) often show up in PDF renders.
+- **Comments frequently do NOT show up in PDF/image renders** (especially via headless LibreOffice).
+  - Rendering is not proof of comments.
+  - To verify comments, do a structural check (see `ooxml/comments.md`) or use `pandoc --track-changes=all` to confirm comment markup is present.
+
+## If the doc is huge
+For a read-only review, inspect the pages needed to answer the request, including the surrounding context. After creating or editing a file, follow the [final render check](../SKILL.md#review-and-delivery).
+
+
+  review\review_p3.md:37:| 9 | y? ��㧭�筮; ��� ������ ⠡���� 9; ??? � ??; 0,08 - ������ | | `y_��1 = R??`, `y???`; 
+��ப� ������ ��। ⠡��楩 9; <��� ??? = ?? - 㣮� ��᫥ ��᫥���� �����孮��>; ��᫥ (53): 㣮� � ��ࠪᨠ�쭮� 
+������ �ਭ������� ࠢ�� ⠭����� |
+> review\review_p3.md:38:| 10 | ����⠭���� (31), (44), (50), ��᫥ (46) | 0,946709�45 + 1,514112 = 44,116017 (� 
+⥪�� 44,116005); 1/0,996494 = 1,003518; 1,003519�0,996494 = 1,000001 | �����ઠ � �. 3.1: ����� - �� �����㣫�� 
+�᫠�, � ����⠭����� 6 ������, ��宦����� ��᫥����� ����� - <?>; ���� �⠢�� ᡮઠ, �ࠢ����� १���� 
+���������� �ᥫ � ��� (`eqs`, `meq`) |
+  review\review_p3.md:39:| 11 | ��뫪� �� ��㭮� 1 ��᫥ ��㭪�; �ਭ� ��㭪�� 8, 9 | ��㭮� 1 - �. 4, ��뫪� 
+�뫠 �� �. 5 | ����� <�奬� ����᪮� ��⥬� �ਢ����� �� ��㭪� 1.> ��। ��㭪�� (�3), ��⠢�� � �. 1.1 ���; 
+��㭪� 8, 9 - 16 � |
+  review\review_p3.md:40:
+  review\review_p3.md:45:| 1 | ����⠭���� (31), (44), (46), (50) | � ��, �� Codex 10 | � �� |
+> review\review_p3.md:46:| 2 | (54): D? � 6 �������, S? � S?P? - � 3 | 7,225/(2�181,212) = 0,0398704 | � (54) �� 
+����稭� � 6 �������: 7,225333/(2�(88,240526 + 2,365311)) = 0,039872 |
+  review\review_p3.md:47:| 3 | ??? � ?? � ����� ���ࠧ���� | ��� Codex 9 | ������祭�� ??? ��⠢���� - ��� ??? ���� 
+� (17), (18); ��������� <??? = ??> |
+  review\review_p3.md:48:| 4 | ?? � ���� �ࠢ���� ������ � (35); y? | | (35) � ⠡��� 8 - �१ \|??\|; `y_��1` |
+  review\review_p3.md:88:
+> review\review_p3.md:89:## ��� 3 (2026-12-09, ���⢥ত���� �ࠢ�� ��㣠 2 - high)
+  review\review_p3.md:90:
+  review\review_p3.md:91:| ��業���� | �⮣ |
+  review\review_p3.md:97:|---|---|---|---|
+> review\review_p3.md:98:| 1 | ��᫥ (46): <4,0 - 2,365 = 1,635 ��> - �஬����筠� ����稭� � 3 ������� | 4,0 - 
+2,365311 = 1,634689 | <4,0 - 2,365311 = 1,635 ��>, ���� �� �஢�થ |
+> review\review_p3.md:99:| 2 | <?_��2 > 0 - �� ��אַ� � ������� ����� ��>: ࠧ��� ᫥��� �� ?_��2 > 1 | (44): ?_��2 
+= 1,003519 | <�� ��אַ�, ��᪮��� ?_��2 > 0, � ������� ����� ������୮� ����ࠣ��, ��᪮��� ?_��2 = 1,003519 > 1> |
+> review\review_p3.md:100:| 3 | ����� ����, �. 1.2 � 1.3: <���⢥ত��� �ࠢ��쭮���> �� �஢�ન | f? = -f 
+��࠭���� �� ��饩 �訡�� �����; ��ନ஢�� h? = f? �� ��������� ���� 㣮� 1 | ४�������� ����� �6; � 
+�����祭�� �뢮� � �ࠢ��쭮�� - ⮫쪮 �� ᮢ������� ���� ��⮤�� (⠡��� 4) |
+  review\review_p3.md:101:
+  review\review_p3.md:102:��᫥ ��㣠 3 (��ଫ����, ��� �業���⮢ - `.claude/rules/review.md`): �� �襭�� 
+���짮��⥫� �� �������� ���ᮬ � �
+  docs\audit_p1_p2.md:29:  - �5 - � (22) �⮣ �ࠢ��� ������� ������� �� ���ந�������� �� ��������� �����⥫� � 
+��᫥���� �����;
+> docs\audit_p1_p2.md:30:  - �6 - �뢮�� <���⢥ত��� �ࠢ��쭮��� ���᫥���> � �. 1.2 � 1.3 �� �믮������� 
+�஢�ப.
+  docs\audit_p1_p2.md:31:- **��ଫ���� �� �襭�� ���짮��⥫� (�� �訡��):** ������� � ���⪮� �� � �㭪�� 1-2 
+ᡮઠ ������� ���ᮬ
+  docs\audit_p1_p2.md:32:  (15 ������� � 1 ���⪮�: ������ ��㭪�� 1-6 � ⠡��� 1-6, <k = 3 - �����:>, <�����孮�� 
+- ࠢ���:>, <��? - �
+  docs\audit_p1_p2.md:180:
+> docs\audit_p1_p2.md:181:### �6. �㭪�� 1.2 � 1.3: �뢮� � �ࠢ��쭮�� �� �஢�ન
+  docs\audit_p1_p2.md:182:- **���:** �. 1.2 - <������⢮ 䮪���� ����ﭨ� f? = -f ���⢥ত��� �ࠢ��쭮��� 
+���᫥���:>; �. 1.3 - <���
+  docs\audit_p1_p2.md:183:  ����஫� ��� ��᪠���� �� ����, ࠢ��� 䮪�᭮�� ����ﭨ�:>.
+  docs\audit_p1_p2.md:186:  ����� S?F? - �� �஢�ઠ ��䬥⨪�, � �� ������ᨬ�� �஢�ઠ. ������ᨬ�� ᢥ�� ���� 
+⠡��� 4 (��� ��⮤�)
+> docs\audit_p1_p2.md:187:  (Codex, ��� 3).
+  docs\audit_p1_p2.md:188:- **��� ��ࠢ���:** �. 1.2 - <����祭�� 䮪��� ����ﭨ� 㤮���⢮���� ᮮ⭮襭�� f? = 
+-f ��� ��⥬� � ������>;
+  docs\audit_p1_p2.md:189:  �. 1.3 - <�� ��࠭��� ��ନ஢�� ����祭� �������� ��室��� 㣮� � ���� ���>.
+  calc\build_docx.py:128:        self._audit_fixes()
+> calc\build_docx.py:129:        self._hyphens()
+  calc\build_docx.py:130:
+  calc\build_docx.py:131:    # ---- 蠡���� �� �㭪⮢ 1-2
+  calc\build_docx.py:246:
+> calc\build_docx.py:247:    def _hyphens(self):
+  calc\build_docx.py:248:        """�ࠢ��� ���� (CLAUDE.md; �襭�� ���짮��⥫� 2026-12-09 - � � ⥪�� ����): 
+������� � ���⪮� �� �
+  calc\build_docx.py:249:        �㭪�� 1-2 ���� ���������� ���ᮬ. ��� ���� ��᫥ �ࠢ�� �㤨�: �� �ਥ���� - 
+�� ��室���� ⥪���."""
+
+
+
+ succeeded in 0ms:
+Cannot create type. Only core types are supported in this language mode.
+At line:2 char:1
++ [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : CannotCreateTypeConstrainedLanguage
+ 
+�ਭ�� � ����砭�ﬨ
+
+��।������ ��। (53), ����⠭���� � (52) � (55), �뢮� �㤨� �1 � ������� ⠡���� 9 ��ࠢ���� ��୮. �� ���쬨 ����砭�� ��ண� ��㣠 ᥬ� ������� ���������. ����砭�� Codex �� ���㣫���� ������ ���筮. ��᫥��� १����� �㭪� 3 ����.
+
+### ����砭��
+
+1. **������. �㭪�� 3.1 � 3.2, ����� ��᫥ (46).** �����ઠ ���頥� ���� ������ � �஬������� ����稭. �� ������� ��������� ��室���� ��窠 �� ��ࢮ� �����孮�� � ����⠭���� ��⠫��� `4,0 - 2,365 = 1,635 ��`. ����� `2,365` �㦨� �஬����筮� ����稭��. **�뫮** - `4,0 - 2,365 = 1,635 ��`. **�⠫�** - `4,0 - 2,365311 = 1,635 ��`. �������� ࠢ�� `1,634689 ��`, ���⮬� �����⠭�� �⮣ � ���� <=> �� �ࠢ��� �. 3.1 ��࠭�����.
+
+2. **������. �㭪� 3.2, �� �� �����.** � ����� <?��2 > 0 - �� ��אַ� � ������� ����� ������୮� ����ࠣ��> ���� 㢥��祭�� ���᭮�뢠�� �ਥ���� ��窠. ��� �뢮�� � ࠧ��� �ॡ���� �ࠢ����� � �����楩. **�뫮** - <?��2 > 0 - �� ��אַ� � ������� ����� ������୮� ����ࠣ��>. **�⠫�** - <��箪 ��אַ�, ��᪮��� ?��2 > 0. ��� ������� ������� ����� ������� ��, ��᪮��� ?��2 = 1,003519 > 1>. ��� �뢮�� ᮣ�������� � (44) � (45).
+
+3. **������. ����᪨� ⥪��, �㭪�� 1.2 � 1.3.** � ����� ����� �뢮� <���⢥ত��� �ࠢ��쭮��� ���᫥���> �� �믮������� �஢�ન. ������⢮ `f? = -f` ��࠭���� � �� ��饩 �訡�� � ���㫥 ����� 䮪���� ����ﭨ�. � �. 1.3 ��砫쭠� ���� ���� ࠢ��� `f?`, 㦥 ���������� �� (2). ��-�� ��������� ���� (1) ⠪�� �롮� ���ந������ ������� ��室��� 㣮� � ������ 䮪���� ��१��. **�뫮** - ��騩 �뢮� � �ࠢ��쭮�� �����. **�⠫� ��� �. 1.2** - <����祭�� 䮪��� ����ﭨ� 㤮���⢮���� ᮮ⭮襭�� `f? = -f` ��� ��⥬� � ������>. **�⠫� ��� �. 1.3** - <�� ��࠭��� ��ନ஢�� ����祭� �������� ��室��� 㣮� � ���� ���>. �� ४�������� �����. ������ᨬ�� ᢥઠ ��न������ ������⮢ �ਢ����� � ⠡��� 4.
+
+### �� �஢�७� � ��୮
+
+- **��।������ ��। (53).** �������� ��� ��室�� � �ᥢ�� ��� ����ࠦ���� A?. ��१ �ࠩ ������� ��室���� ��窠 ��室�� ���⭮� �த������� ��襤襣� �� �㯫�� ���. ������ ��� ��砩 �।�ᬮ�७ ��।������� �� �. 40 �祡����. :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/review/inputs/pages/p40.png" purpose="source"}
+- **����⠭���� � �����.** � (52) �� �����⠭�� �᫠� ����砥��� `-0,523782 - 0,221443 ? 88,240526 = -20,064028799018 ��`, �� �����㣫�� ����� `-20,064034490 ��`. ��� ���祭�� ���� **-20,064 ��**. � (55) ��⭮� `0,080000 / 2,006403` ���� `0,0398723487`, � ��������᪠� ����⠭���� (54) ���� `0,0398723374`. ��� ���祭�� ���� **0,039872**. � (52), (54) � (55) ���� <=> ᮮ⢥����� �ਭ�⮬� �ࠢ���. :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/calc/results.json" purpose="source"}
+- **�㤨� �1 � ४�������� �5.** ������ 6 ���⢥ত��� ��������� ����ࠦ���� � �����筮� 㢥��祭��. �� ᮯ�殮��� `B = 0`, ���⮬� ��।���⥫� `AD = 1` ᠬ �� ᥡ� �� �஢���� `C`. ��ࠢ����� �뢮� ��᫥ (26) �祭. � (22) ��������� �����⥫� ���� `-0,498406`, � �����㣫�� ���� `-0,498404` ��᫥ ���㣫����. �⮣ ���� ��७, ��宦����� � ��ࠦ��� � �5. :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/docs/audit_p1_p2.md" purpose="source"}
+- **������ 9 � �㬥���.** ������� 㪠���� ��� ��� ����� �⮫�殢, ������ `?n` � `?(?n)` � ࠤ�����. � �୮���� � ��⮢��� ���������� �� 29 ����஢ �� (27) �� (55), ����� �� ������ ࠧ�. � ��⮢�� PDF �� �. 23-26 ������ ⠡��� 9, ��।������ � ����⠭���� (52)-(55). :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/output/render/����⨭_�.�._��_��ਠ��10_���.pdf" purpose="source"}
+- **�⢥�� Antigravity ��� �ࠢ�� ���᭮����.** � �. 1.4 � �. 2.2 ᯮ�� �।������� ��������� � ������ ���㬥�� �� ������ ࠧ�. ����� ���ந�������� � �஬�� ��ண� ��㣠. ������ � ��ࢮ� ��ப� (33) �����⨬�, ��᪮��� ࠧ����� ��� ����� ��� `L?` ����� ������ �।�������. :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/review/prompt_agy_p3_r2.md" purpose="source"} :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/output/��_�୮���_����.txt" purpose="source"} :codex-file-citation{path="C:/Users/Administrator/Desktop/optics-coursework/output/��⮢��_����.txt" purpose="source"}
+{
+ "input": {
+  "r": [
+   18.5,
+   -16.2,
+   -106.0
+  ],
+  "d": [
+   2.5,
+   1.5
+  ],
+  "n": [
+   1.0,
+   1.651133,
+   1.80518,
+   1.0
+  ],
+  "D_sv": 7.2,
+  "y1": 10.0,
+  "S1": -45.0,
+  "h1": 10.0
+ },
+ "p1": {
+  "forward": {
+   "h1": 10.0,
+   "a1": 0.0,
+   "n1": 1.0,
+   "rows": [
+    {
+     "r": 18.5,
+     "n": 1.651133,
+     "dn": 0.651133,
+     "dn_r": 0.03519637837837838,
+     "d_an": 0.3519637837837838,
+     "an": 0.3519637837837838,
+     "a": 0.2131650108039654,
+     "h": 10.0,
+     "d": 2.5,
+     "ad": 0.5329125270099135
+    },
+    {
+     "r": -16.2,
+     "n": 1.80518,
+     "dn": 0.15404700000000005,
+     "dn_r": -0.009509074074074078,
+     "d_an": -0.09002323604640151,
+     "an": 0.2619405477373823,
+     "a": 0.1451049467296238,
+     "h": 9.467087472990087,
+     "d": 1.5,
+     "ad": 0.21765742009443567
+    },
+    {
+     "r": -106.0,
+     "n": 1.0,
+     "dn": -0.80518,
+     "dn_r": 0.007596037735849057,
+     "d_an": 0.0702590197168917,
+     "an": 0.332199567454274,
+     "a": 0.332199567454274,
+     "h": 9.24943005289565
+    }
+   ],
+   "h_last": 9.24943005289565,
+   "a_last": 0.332199567454274
+  },
+  "reverse": {
+   "h1": 10.0,
+   "a1": 0.0,
+   "n1": 1.0,
+   "rows": [
+    {
+     "r": 106.0,
+     "n": 1.80518,
+     "dn": 0.80518,
+     "dn_r": 0.007596037735849057,
+     "d_an": 0.07596037735849057,
+     "an": 0.07596037735849057,
+     "a": 0.04207911530068501,
+     "h": 10.0,
+     "d": 1.5,
+     "ad": 0.06311867295102752
+    },
+    {
+     "r": 16.2,
+     "n": 1.651133,
+     "dn": -0.15404700000000005,
+     "dn_r": -0.009509074074074078,
+     "d_an": -0.0944905406041922,
+     "an": -0.018530163245701628,
+     "a": -0.011222695716033553,
+     "h": 9.936881327048972,
+     "d": 2.5,
+     "ad": -0.028056739290083885
+    },
+    {
+     "r": -18.5,
+     "n": 1.0,
+     "dn": -0.651133,
+     "dn_r": 0.03519637837837838,
+     "d_an": 0.35072973069997565,
+     "an": 0.33219956745427404,
+     "a": 0.33219956745427404,
+     "h": 9.964938066339057
+    }
+   ],
+   "h_last": 9.964938066339057,
+   "a_last": 0.33219956745427404
+  },
+  "normalization": {
+   "h1": 30.102387178383253,
+   "a1": 0.0,
+   "n1": 1.0,
+   "rows": [
+    {
+     "r": 18.5,
+     "n": 1.651133,
+     "dn": 0.651133,
+     "dn_r": 0.03519637837837838,
+     "d_an": 1.0594950092228228,
+     "an": 1.0594950092228228,
+     "a": 0.6416775688105215,
+     "h": 30.102387178383253,
+     "d": 2.5,
+     "ad": 1.6041939220263037
+    },
+    {
+     "r": -16.2,
+     "n": 1.80518,
+     "dn": 0.15404700000000005,
+     "dn_r": -0.009509074074074078,
+     "d_an": -0.27099143065197656,
+     "an": 0.7885035785708463,
+     "a": 0.4368005287953812,
+     "h": 28.49819325635695,
+     "d": 1.5,
+     "ad": 0.6552007931930719
+    },
+    {
+     "r": -106.0,
+     "n": 1.0,
+     "dn": -0.80518,
+     "dn_r": 0.007596037735849057,
+     "d_an": 0.2114964214291537,
+     "an": 1.0,
+     "a": 1.0,
+     "h": 27.842992463163878
+    }
+   ],
+   "h_last": 27.842992463163878,
+   "a_last": 1.0
+  },
+  "reverse_input": {
+   "r": [
+    106.0,
+    16.2,
+    -18.5
+   ],
+   "d": [
+    1.5,
+    2.5
+   ],
+   "n": [
+    1.0,
+    1.80518,
+    1.651133,
+    1.0
+   ]
+  },
+  "ray": {
+   "f_prime": 30.102387178383253,
+   "SF_prime": 27.842992463163878,
+   "SH_prime": -2.2593947152193756,
+   "f": -30.10238717838325,
+   "SF": -29.9968423881548,
+   "SH": 0.10554479022844987
+  },
+  "R1": [
+   [
+    1.0,
+    0.0
+   ],
+   [
+    -0.03519637837837838,
+    1.0
+   ]
+  ],
+  "R2": [
+   [
+    1.0,
+    0.0
+   ],
+   [
+    0.009509074074074078,
+    1.0
+   ]
+  ],
+  "R3": [
+   [
+    1.0,
+    0.0
+   ],
+   [
+    -0.007596037735849057,
+    1.0
+   ]
+  ],
+  "T1": [
+   [
+    1.0,
+    1.51411182503166
+   ],
+   [
+    0.0,
+    1.0
+   ]
+  ],
+  "T2": [
+   [
+    1.0,
+    0.8309420667191083
+   ],
+   [
+    0.0,
+    1.0
+   ]
+  ],
+  "M": [
+   [
+    0.9249430052895651,
+    2.3570176306859363
+   ],
+   [
+    -0.033219956745427395,
+    0.9964938066339056
+   ]
+  ],
+  "detM": 1.0,
+  "matrix": {
+   "f_prime": 30.102387178383257,
+   "SF_prime": 27.84299246316388,
+   "SH_prime": -2.259394715219376,
+   "f": -30.102387178383257,
+   "SF": -29.996842388154803,
+   "SH": 0.10554479022845153
+  },
+  "nodal": {
+   "SN": 0.10554479022845342,
+   "SN_prime": -2.259394715219372
+  }
+ },
+ "p2": {
+  "alpha1": -0.2222222222222222,
+  "ray": {
+   "h1": 10.0,
+   "a1": -0.2222222222222222,
+   "n1": 1.0,
+   "rows": [
+    {
+     "r": 18.5,
+     "n": 1.651133,
+     "dn": 0.651133,
+     "dn_r": 0.03519637837837838,
+     "d_an": 0.3519637837837838,
+     "an": 0.12974156156156158,
+     "a": 0.07857729302337339,
+     "h": 10.0,
+     "d": 2.5,
+     "ad": 0.1964432325584335
+    },
+    {
+     "r": -16.2,
+     "n": 1.80518,
+     "dn": 0.15404700000000005,
+     "dn_r": -0.009509074074074078,
+     "d_an": -0.09322274749099208,
+     "an": 0.036518814070569505,
+     "a": 0.02023001255861992,
+     "h": 9.803556767441567,
+     "d": 1.5,
+     "ad": 0.03034501883792988
+    },
+    {
+     "r": -106.0,
+     "n": 1.0,
+     "dn": -0.80518,
+     "dn_r": 0.007596037735849057,
+     "d_an": 0.07423768524283658,
+     "an": 0.11075649931340609,
+     "a": 0.11075649931340609,
+     "h": 9.773211748603638
+    }
+   ],
+   "h_last": 9.773211748603638,
+   "a_last": 0.11075649931340609
+  },
+  "S_prime": 88.24052592117886,
+  "beta": -2.006403449005761,
+  "y_prime": -20.06403449005761,
+  "MT0": [
+   [
+    0.9249430052895651,
+    43.979452868716365
+   ],
+   [
+    -0.033219956745427395,
+    -0.49840424691032725
+   ]
+  ],
+  "S_prime_matrix": 88.24052592117887,
+  "M_op": [
+   [
+    -2.006403449005762,
+    0.0
+   ],
+   [
+    -0.033219956745427395,
+    -0.49840424691032725
+   ]
+  ],
+  "beta_matrix": -2.006403449005762,
+  "det_Mop": 1.0
+ },
+ "p3": {
+  "vignetting_B": {
+   "edges": [
+    {
+     "edge": 3.6,
+     "h": [
+      3.6,
+      3.192811141827484,
+      2.994574533789323
+     ],
+     "stopped_by": null
+    },
+    {
+     "edge": -3.6,
+     "h": [
+      -3.6,
+      -3.8657497307304443,
+      -4.042137925205296
+     ],
+     "stopped_by": 2
+    }
+   ],
+   "limits": {
+    "2": -3.328925188036835,
+    "3": -3.147602224756395
+   },
+   "example": {
+    "y_AD": -3.2,
+    "h": [
+     -3.2,
+     -3.4736074600327815,
+     -3.65120945526115
+    ]
+   }
+  },
+  "R": 45.0,
+  "diaphragms": [
+   {
+    "i": 1,
+    "D": 7.2,
+    "L": [
+     [
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0
+     ]
+    ],
+    "LR": 45.0,
+    "alpha_max": 0.08,
+    "alpha_max_deg": 4.573921259900861
+   },
+   {
+    "i": 2,
+    "D": 7.2,
+    "L": [
+     [
+      0.9467087472990087,
+      1.51411182503166
+     ],
+     [
+      -0.03519637837837838,
+      1.0
+     ]
+    ],
+    "LR": 44.116005453487055,
+    "alpha_max": 0.08160303642621491,
+    "alpha_max_deg": 4.665172692354688
+   },
+   {
+    "i": 3,
+    "D": 7.2,
+    "L": [
+     [
+      0.9249430052895651,
+      2.3570176306859363
+     ],
+     [
+      -0.026194054773738228,
+      1.0143978015006576
+     ]
+    ],
+    "LR": 43.979452868716365,
+    "alpha_max": 0.08185640714418178,
+    "alpha_max_deg": 4.679593438131845
+   }
+  ],
+  "ad_index": 1,
+  "S_AD": 0.0,
+  "D_AD": 7.2,
+  "check_first_ray": [
+   {
+    "i": 1,
+    "h": 10.0,
+    "kappa": 0.36,
+    "alpha_max": 0.07999999999999999,
+    "LR_from_h": 45.0
+   },
+   {
+    "i": 2,
+    "h": 9.803556767441567,
+    "kappa": 0.36721366391796717,
+    "alpha_max": 0.08160303642621491,
+    "LR_from_h": 44.116005453487055
+   },
+   {
+    "i": 3,
+    "h": 9.773211748603638,
+    "kappa": 0.36835383214881795,
+    "alpha_max": 0.08185640714418176,
+    "LR_from_h": 43.97945286871637
+   }
+  ],
+  "entrance": {
+   "Ls": [
+    [
+     1.0,
+     0.0
+    ],
+    [
+     0.0,
+     1.0
+    ]
+   ],
+   "P": -0.0,
+   "S_P": 0.0,
+   "beta_op1": 1.0,
+   "D": 7.2
+  },
+  "exit": {
+   "Qs": [
+    [
+     0.9249430052895651,
+     2.3570176306859363
+    ],
+    [
+     -0.033219956745427395,
+     0.9964938066339056
+    ]
+   ],
+   "Qs_noR1": [
+    [
+     1.0079014896636962,
+     2.3570176306859363
+    ],
+    [
+     0.0018530163245701631,
+     0.9964938066339056
+    ]
+   ],
+   "P_prime": -2.3653108679599284,
+   "S_P_prime": -2.3653108679599284,
+   "M_zr": [
+    [
+     1.0035185300126832,
+     0.0
+    ],
+    [
+     -0.033219956745427395,
+     0.9964938066339056
+    ]
+   ],
+   "det_M_zr": 1.0,
+   "beta_op2": 1.0035185300126832,
+   "inv_Q22": 1.0035185300126832,
+   "D_prime": 7.22533341609132,
+   "from_first_surface": 1.6346891320400716,
+   "beta_op": 1.0035185300126832
+  },
+  "second_ray": {
+   "ad_index": 1,
+   "S_AD": 0.0,
+   "D_AD": 7.2,
+   "S_P": 0.0,
+   "D": 7.2,
+   "beta1": 0.2222222222222222,
+   "ray": {
+    "h1": 0.0,
+    "a1": 0.2222222222222222,
+    "n1": 1.0,
+    "rows": [
+     {
+      "r": 18.5,
+      "n": 1.651133,
+      "dn": 0.651133,
+      "dn_r": 0.03519637837837838,
+      "d_an": 0.0,
+      "an": 0.2222222222222222,
+      "a": 0.134587717780592,
+      "h": 0.0,
+      "d": 2.5,
+      "ad": 0.33646929445148
+     },
+     {
+      "r": -16.2,
+      "n": 1.80518,
+      "dn": 0.15404700000000005,
+      "dn_r": -0.009509074074074078,
+      "d_an": 0.0031995114445905653,
+      "an": 0.22542173366681278,
+      "a": 0.12487493417100388,
+      "h": -0.33646929445148,
+      "d": 1.5,
+      "ad": 0.18731240125650583
+     },
+     {
+      "r": -106.0,
+      "n": 1.0,
+      "dn": -0.80518,
+      "dn_r": 0.007596037735849057,
+      "d_an": -0.0039786655259448685,
+      "an": 0.22144306814086792,
+      "a": 0.22144306814086792,
+      "h": -0.5237816957079858
+     }
+    ],
+    "h_last": -0.5237816957079858,
+    "a_last": 0.22144306814086792
+   },
+   "S_P_prime": -2.3653108679599284,
+   "beta_op": 1.0035185300126832,
+   "D_prime": 7.22533341609132,
+   "y_image": -20.064034490057615
+  },
+  "angles": {
+   "tg_sigma_A": 0.08,
+   "sigma_A_deg": 4.573921259900861,
+   "tg_sigma_A_prime": 0.03987233975282618,
+   "sigma_A_prime_deg": 2.2833072964066368,
+   "gamma0": -0.4984042469103275,
+   "gamma0_tgA": 0.0398723397528262,
+   "ratio": 2.006403449005762
+  }
+ },
+ "checks": {
+  "p1_f": 3.552713678800501e-15,
+  "p1_SF": 3.552713678800501e-15,
+  "p1_SH": 1.6653345369377348e-15,
+  "p1_detM": 0.0,
+  "p1_norm_alpha": 0.0,
+  "p2_Sp": 1.4210854715202004e-14,
+  "p2_beta": 8.881784197001252e-16,
+  "p3_exit_S": 0.0,
+  "p3_beta_op": 0.0,
+  "p3_D_prime": 0.0,
+  "p3_det_Mzr": 0.0,
+  "p3_inv_Q22": 0.0,
+  "p3_y_image": 3.552713678800501e-15,
+  "p3_check1": 2.7755575615628914e-17,
+  "p3_angles": 1.3877787807814457e-17,
+  "p3_noR1_same": 0.0,
+  "p3_ad_same": 0.0,
+  "p3_S_P": 0.0,
+  "p3_D": 0.0,
+  "p1_nodal": 7.105427357601002e-15
+ },
+ "checks_ok": true
+}
+
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Console]::OutputEncoding
+$env:PYTHONIOENCODING='"'utf-8'
+git -c core.quotepath=false ls-files -co --exclude-standard | Select-Object -First 240" in C:\Users\Administrator\Desktop\optics-coursework
+ succeeded in 2517ms:
+Cannot create type. Only core types are supported in this language mode.
+At line:2 char:1
++ [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : CannotCreateTypeConstrainedLanguage
+ 
+warning: unable to access 'C:\Users\Administrator/.config/git/ignore': Permission denied
+review/codex_p3_r4.log
+review/codex_p3_r4.md
+review/images_p3_r4.txt
+review/prompt_p3_r4.md
+.claude/rules/docx.md
+.claude/rules/environment.md
+.claude/rules/git.md
+.claude/rules/review.md
+.claude/settings.json
+.gitattributes
+.gitignore
+AGENTS.md
+CLAUDE.md
+README.md
+ai-clone/feedback/autonomy.md
+ai-clone/feedback/communication.md
+ai-clone/feedback/data-sources.md
+calc/audit_p12.py
+calc/build_docx.py
+calc/check_docx.py
+calc/dump_docx.py
+calc/figures.py
+calc/omml.py
+calc/optics.py
+calc/results.json
+docs/2026-12-09-punkt3.md
+docs/analysis.md
+docs/audit_p1_p2.md
+docs/backlog.md
+docs/decisions.md
+docs/status.md
+docs/technique.md
+figures/fig07.png
+figures/fig08.png
+figures/fig09.png
+figures/fig10.png
+output/audit_p12_numbers.txt
+output/toc_pages.json
+output/КР_черновик_дамп.txt
+output/КР_черновик_с_пометками.docx
+output/Никитин_Д.Р._КР_вариант10_испр.pdf
+output/база_автора_дамп.txt
+output/чистовик_дамп.txt
+retrospectives/2026-12-09_punkt3-i-revyu.md
+review/agy_p3_r1.log
+review/agy_p3_r1.md
+review/agy_p3_r1_try1.log
+review/agy_p3_r2.log
+review/agy_p3_r2.md
+review/agy_p3_r3.log
+review/agy_p3_r3.md
+review/codex_p3_r1.log
+review/codex_p3_r1.md
+review/codex_p3_r2.log
+review/codex_p3_r2.md
+review/codex_p3_r3.log
+review/codex_p3_r3.md
+review/images_p3_r1.txt
+review/images_p3_r2.txt
+review/images_p3_r3.txt
+review/inputs/textbook_excerpts.md
+review/prompt_agy_p3_r1.md
+review/prompt_agy_p3_r2.md
+review/prompt_agy_p3_r3.md
+review/prompt_p3_r1.md
+review/prompt_p3_r2.md
+review/prompt_p3_r3.md
+review/review_p3.md
+source/BASE.json
+source/Евтихиева О А Прикладная оптика.pdf
+source/Задание_НикитинДР.docx
+source/КР_база_автора.docx
+source/Разбор_КР_Прикладная_оптика_Вариант10.pdf
+tools/check_all.py
+tools/review.py
+tools/sync_base.py
+Никитин_Д.Р._КР_вариант10_испр.docx
+
+ exited 1 in 4808ms:
+Cannot create type. Only core types are supported in this language mode.
+At line:2 char:1
++ [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [], RuntimeException
+    + FullyQualifiedErrorId : CannotCreateTypeConstrainedLanguage
+ 
+.claude
+.git
+ai-clone
+calc
+docs
+figures
+output
+retrospectives
+review
+source
+tools
+.gitattributes
+.gitignore
+AGENTS.md
+CLAUDE.md
+README.md
+����⨭_�.�._��_��ਠ��10_���.docx
+
+Name          Source                                       
+----          ------                                       
+pdftotext.exe C:\Program Files\Git\ucrt64\bin\pdftotext.exe
+python : The term 'python' is not recognized as the name of a cmdlet, function, script file, or operable program. 
+Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
+At line:7 char:1
++ python -B -c "import importlib.util as u;print({m:bool(u.find_spec(m) ...
++ ~~~~~~
+    + CategoryInfo          : ObjectNotFound: (python:String) [], CommandNotFoundException
+    + FullyQualifiedErrorId : CommandNotFoundException
+ 
+
+
+
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Get-Command node,py,unzip,tar,bash,perl,chcp -ErrorAction SilentlyContinue | Select-Object Name,Source
+Get-ChildItem 'C:/Users/Administrator' -Force -Name -Filter '*codex*'
+Get-ChildItem 'C:/Users/Administrator/AppData/Local/Programs' -Name -ErrorAction SilentlyContinue
+Get-ChildItem 'C:/Program Files' -Name -Filter '*Python*'" in C:\Users\Administrator\Desktop\optics-coursework
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "git grep -n -A 9 'def _hyphens' -- calc/build_docx.py
+Get-ChildItem output/render -Name | Select-Object -First 20" in C:\Users\Administrator\Desktop\optics-coursework
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "git grep -n -I -E 'Задание_|Евтихиева О А|Разбор_КР|glob\\(|rglob\\(' -- '*.py' '*.md' '*.json' '*.txt' ':"'!output/*'"' ':"'!review/*'"' ':"'!*.env*'"' ':"'!*secret*'"' ':"'!*token*'"' ':"'!*credentials*'"'" in C:\Users\Administrator\Desktop\optics-coursework
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "git grep -n -I -E 'Задание_|Евтихиева О А|Разбор_КР' -- 'review/*.md' 'review/*.txt' | Select-Object -First 100" in C:\Users\Administrator\Desktop\optics-coursework
+ succeeded in 927ms:
+.claude/settings.json:69:      "Edit(Задание_НикитинДР.docx)",
+.claude/settings.json:70:      "Write(Задание_НикитинДР.docx)",
+AGENTS.md:46:2. Задание - `source/Задание_НикитинДР.docx` (пункт 3: «Положение и размеры апертурной диафрагмы, входного и выходного зрачков.
+AGENTS.md:48:3. Методика - только учебник О.А. Евтихиевой «Геометрическая оптика» (МЭИ, 2021): `source/Евтихиева О А Прикладная оптика.pdf`.
+CLAUDE.md:24:| Задание (вариант № 10) | `source/Задание_НикитинДР.docx`; выписка требований - `docs/analysis.md` | перед расчётом |
+CLAUDE.md:25:| Методика: формулы, страницы учебника | `source/Евтихиева О А Прикладная оптика.pdf` (скан, без текстового слоя); выписка с номерами страниц - `review/inputs/textbook_excerpts.md` | перед каждой формулой |
+CLAUDE.md:47:  Задание_НикитинДР.docx                задание (вариант № 10) - исходник пользователя
+CLAUDE.md:48:  Евтихиева О А Прикладная оптика.pdf   учебник - единственный эталон теории (скан, 59 с.)
+CLAUDE.md:49:  Разбор_КР_…_Вариант10.pdf             разбор курсовой к защите - файл автора
+README.md:11:- `source/Разбор_КР_Прикладная_оптика_Вариант10.pdf` — подробный методический разбор всей курсовой к защите (13 стр., формулы, схемы, топ-15 вопросов преподавателя).
+README.md:12:- `source/Задание_НикитинДР.docx` — исходное задание (вариант № 10).
+README.md:13:- `source/Евтихиева О А Прикладная оптика.pdf` — учебное пособие О.А. Евтихиевой «Геометрическая оптика» (МЭИ, 2021).
+docs/analysis.md:3:Исходники: задание `source/Задание_НикитинДР.docx` (вариант № 10); учебник `source/Евтихиева О А Прикладная оптика.pdf` (скан, 59 с.);
+docs/analysis.md:96:2. **Разбор к защите** `source/Разбор_КР_Прикладная_оптика_Вариант10.pdf` (файл автора) описывает пункт 3 автора, а не сдаваемый.
+docs/audit_p1_p2.md:211:| Задание в документе | сверка с `source/Задание_НикитинДР.docx` | дословная копия, с опечаткой оригинала «матричным и методом»; не правится |
+docs/backlog.md:8:- **Разбор к защите** `source/Разбор_КР_Прикладная_оптика_Вариант10.pdf` (файл автора) описывает пункт 3 автора: другие номера
+tools/check_all.py:47:    for p in glob.glob(os.path.join(ROOT, 'calc', '*.py')) + glob.glob(os.path.join(ROOT, 'tools', '*.py')):
+tools/check_all.py:65:    deps = [p for d in DEPS for p in glob.glob(os.path.join(ROOT, d))]
+tools/check_all.py:77:    own = [p for g in OWN for p in glob.glob(os.path.join(ROOT, g), recursive=True)]
+
+ succeeded in 1412ms:
+review/inputs/textbook_excerpts.md:4:Файл `source/Евтихиева О А Прикладная оптика.pdf` - скан без текстового слоя; номер страницы PDF = печатный номер. Страницы в PNG
+review/prompt_agy_p3_r1.md:191:Файл `Евтихиева О А Прикладная оптика.pdf` — скан без текстового слоя; номер страницы PDF = печатный номер. Страницы в PNG
+
+ succeeded in 1596ms:
+calc/build_docx.py:247:    def _hyphens(self):
+calc/build_docx.py-248-        """Правило дефиса (CLAUDE.md; решение пользователя 2026-12-09 - и в тексте автора): длинное и короткое тире в
+calc/build_docx.py-249-        пунктах 1-2 автора заменяются дефисом. Шаг идёт после правок аудита: их ориентиры - по исходному тексту."""
+calc/build_docx.py-250-        self.hyphens = 0
+calc/build_docx.py-251-        for t in self.body.iter(w('t'), omml.m('t')):
+calc/build_docx.py-252-            if t.text and ('\N{EM DASH}' in t.text or '\N{EN DASH}' in t.text):
+calc/build_docx.py-253-                self.hyphens += t.text.count('\N{EM DASH}') + t.text.count('\N{EN DASH}')
+calc/build_docx.py-254-                t.text = t.text.replace('\N{EM DASH}', '-').replace('\N{EN DASH}', '-')
+calc/build_docx.py-255-
+calc/build_docx.py-256-    def _fix_split(self, pnum, label, fid):
+formulas_r2.png
+��_�୮���_�_����⪠��.pdf
+����⨭_�.�._��_��ਠ��10_���.odt
+����⨭_�.�._��_��ਠ��10_���.pdf
+
+ succeeded in 6568ms:
+
+Name      Source                                
+----      ------                                
+node.exe  C:\Program Files\nodejs\node.exe      
+unzip.exe C:\Program Files\Git\usr\bin\unzip.exe
+tar.exe   C:\Program Files\Git\usr\bin\tar.exe  
+bash.exe  C:\Program Files\Git\usr\bin\bash.exe 
+perl.exe  C:\Program Files\Git\usr\bin\perl.exe 
+chcp.com  C:\WINDOWS\system32\chcp.com          
+Get-ChildItem : Access to the path 'C:\Users\Administrator' is denied.
+At line:3 char:1
++ Get-ChildItem 'C:/Users/Administrator' -Force -Name -Filter '*codex*'
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : PermissionDenied: (C:\Users\Administrator:String) [Get-ChildItem], UnauthorizedAccessExc 
+   eption
+    + FullyQualifiedErrorId : DirUnauthorizedAccessError,Microsoft.PowerShell.Commands.GetChildItemCommand
+ 
+
+
+
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "git show HEAD:.claude/settings.json | Select-Object -Skip 50 -First 35
+git grep -n -i -E 'source/|\\.pdf|\\.docx|git show' -- '.claude/rules/*' 'tools/*.py' 'calc/*.py' | Select-Object -First 180" in C:\Users\Administrator\Desktop\optics-coursework
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "node -e 'const fs=require(''fs''); const ln=p=>fs.readFileSync(p,''utf8'').split(/\\r?\\n/); for(const p of [''output/чистовик_дамп.txt'',''output/КР_черновик_дамп.txt'',''output/база_автора_дамп.txt'']){console.log(p);for(const [i,l] of ln(p).entries())if(/2,365311|совпадением результатов двух независимых|номер последней|поверхности . равной|с плоскостью изображения|Лагранжа.Гельмгольца|подтверждает правильность/.test(l)&&l.length<5000)console.log(i+1,l.slice(0,600));}'" in C:\Users\Administrator\Desktop\optics-coursework
+ succeeded in 1076ms:
+output/чистовик_дамп.txt
+103 Кардинальные элементы в пространстве изображений (k = 3 - номер последней поверхности; их положение показано на рисунке 2):
+126 Равенство фокусных расстояний «f'=-f» подтверждает правильность вычислений, так как система находится в воздухе («n_{1}=n_{4}»). Положение кардинальных элементов дуплета показано на рисунке 3.
+130 Для контроля луч пускается на высоте, равной фокусному расстоянию: «h_{1}=f'=30,102387 мм». При этом угол выхода луча должен получиться «α_{k}^{'}=1», а высота на последней поверхности - равной «S_{F'}^{'}». Расчёт приведён в таблице 3.
+139 Получено «α_{k}^{'}=1,000000» и «h_{k}=27,842992≈S_{F'}^{'}», что подтверждает правильность расчёта.
+188 Линейное увеличение находится из инварианта Лагранжа-Гельмгольца:
+194 Опорную плоскость ОП₁ совмещаем с плоскостью предмета, а ОП₂ - с плоскостью изображения (рисунок 6). Матрица, связывающая опорные плоскости, равна произведению матрицы перемещения от последней поверхности до ОП₂, матрицы дуплета M (п. 1.4) и матрицы перемещения от ОП₁ до первой поверхности:
+279     ФОРМУЛА: «M_{зр}=[[1, -2,365311], [0, 1]][[0,924943, 2,357018], [-0,033220, 0,996494]]=[[1,003519, 0,000000], [-0,033220, 0,996494]]»   (46)
+281 Отрицательный знак отрезка «S_{P'}^{'}=-2,365 мм» означает, что выходной зрачок лежит левее последней поверхности - на расстоянии «d_{1}+d_{2}+S_{P'}^{'}=4,0-2,365311=1,635 мм» правее первой поверхности, т. е. внутри первой линзы («1,635 мм<d_{1}=2,5 мм»). Лучи в пространстве изображений через него не проходят - через него проходят их продолжения, поэтому выходной зрачок мнимый. Он прямой, поскольку «β_{ОР2}>0», и немного больше апертурной диафрагмы, поскольку «β_{ОР2}=1,003519>1».
+299 Положение центра выходного зрачка относительно последней поверхности находится из соотношения «β'=H/S_{P'}^{'}», где «β_{3}^{'}=β_{4}» - угол луча после последней поверхности, «H_{3}» - его высота на ней, а линейное увеличение в зрачках - из инварианта Лагранжа-Гельмгольца (2.8) [1], записанного для сопряжённых плоскостей входного и выходного зрачков:
+324     ФОРМУЛА: «tgσ_{A}^{'}=(D')/(2·(S'-S_{P'}^{'}))=(7,225333)/(2·(88,240526+2,365311))=0,039872,     σ_{A}^{'}=2,283°.»   (54)
+334 1. Определены кардинальные элементы дуплета: фокусные расстояния «f'=30,102 мм» и «f=-30,102 мм», фокальные отрезки «S_{F'}^{'}=27,843 мм» и «S_{F}=-29,997 мм», положения главных плоскостей «S_{H'}^{'}=-2,259 мм» и «S_{H}=0,106 мм»; система находится в воздухе, поэтому узловые точки совпадают с главными. Правильность расчёта подтверждена совпадением результатов двух независимых методов (таблица 4).
+output/КР_черновик_дамп.txt
+103 Кардинальные элементы в пространстве изображений (k = 3 - номер последней поверхности; их положение показано на рисунке 2): [аудит А3]
+126 Равенство фокусных расстояний «f'=-f» подтверждает правильность вычислений, так как система находится в воздухе («n_{1}=n_{4}»). Положение кардинальных элементов дуплета показано на рисунке 3. [аудит А3]
+130 Для контроля луч пускается на высоте, равной фокусному расстоянию: «h_{1}=f'=30,102387 мм». При этом угол выхода луча должен получиться «α_{k}^{'}=1», а высота на последней поверхности - равной «S_{F'}^{'}». Расчёт приведён в таблице 3. [аудит А3]
+139 Получено «α_{k}^{'}=1,000000» и «h_{k}=27,842992≈S_{F'}^{'}», что подтверждает правильность расчёта.
+188 Линейное увеличение находится из инварианта Лагранжа-Гельмгольца:
+194 Опорную плоскость ОП₁ совмещаем с плоскостью предмета, а ОП₂ - с плоскостью изображения (рисунок 6). Матрица, связывающая опорные плоскости, равна произведению матрицы перемещения от последней поверхности [аудит А2] до ОП₂, матрицы дуплета M (п. 1.4) и матрицы перемещения от ОП₁ до первой поверхности [аудит А2]:
+279     ФОРМУЛА: «M_{зр}=[[1, -2,365311], [0, 1]][[0,924943, 2,357018], [-0,033220, 0,996494]]=[[1,003519, 0,000000], [-0,033220, 0,996494]]»   (46)
+281 Отрицательный знак отрезка «S_{P'}^{'}=-2,365 мм» означает, что выходной зрачок лежит левее последней поверхности - на расстоянии «d_{1}+d_{2}+S_{P'}^{'}=4,0-2,365311=1,635 мм» правее первой поверхности, т. е. внутри первой линзы («1,635 мм<d_{1}=2,5 мм»). Лучи в пространстве изображений через него не проходят - через него проходят их продолжения, поэтому выходной зрачок мнимый. Он прямой, поскольку «β_{ОР2}>0», и немного больше апертурной диафрагмы, поскольку «β_{ОР2}=1,003519>1».
+299 Положение центра выходного зрачка относительно последней поверхности находится из соотношения «β'=H/S_{P'}^{'}», где «β_{3}^{'}=β_{4}» - угол луча после последней поверхности, «H_{3}» - его высота на ней, а линейное увеличение в зрачках - из инварианта Лагранжа-Гельмгольца (2.8) [1], записанного для сопряжённых плоскостей входного и выходного зрачков: [уч. с. 25; ф. (2.8), с. 17]
+324     ФОРМУЛА: «tgσ_{A}^{'}=(D')/(2·(S'-S_{P'}^{'}))=(7,225333)/(2·(88,240526+2,365311))=0,039872,     σ_{A}^{'}=2,283°.»   (54)
+334 1. Определены кардинальные элементы дуплета: фокусные расстояния «f'=30,102 мм» и «f=-30,102 мм», фокальные отрезки «S_{F'}^{'}=27,843 мм» и «S_{F}=-29,997 мм», положения главных плоскостей «S_{H'}^{'}=-2,259 мм» и «S_{H}=0,106 мм»; система находится в воздухе, поэтому узловые точки совпадают с главными. Правильность расчёта подтверждена совпадением результатов двух независимых методов (таблица 4).
+output/база_автора_дамп.txt
+101 Кардинальные элементы в пространстве изображений (k = 3 — номер последней поверхности):
+124 Равенство фокусных расстояний «f'=-f» подтверждает правильность вычислений, так как система находится в воздухе («n_{1}=n_{4}»).
+128 Для контроля луч пускается на высоте, равной фокусному расстоянию: «h_{1}=f'=30,102387 мм». При этом угол выхода луча должен получиться «α_{k}^{'}=1», а высота на последней поверхности — равной «S_{F'}^{'}».
+137 Получено «α_{k}^{'}=1,000000» и «h_{k}=27,842992≈S_{F'}^{'}», что подтверждает правильность расчёта.
+185 Линейное увеличение находится из инварианта Лагранжа–Гельмгольца:
+191 Опорную плоскость ОП₁ совмещаем с плоскостью предмета, а ОП₂ — с плоскостью изображения (рисунок 6). Матрица, связывающая опорные плоскости, равна произведению матрицы перехода от последней поверхности до ОП₂, матрицы дуплета M (п. 1.4) и матрицы перехода от ОП₁ до первой поверхности:
+264 Положение центра выходного зрачка относительно последней поверхности и его размер (из инварианта Лагранжа–Гельмгольца):
+283 Значения, полученные матричным методом и с помощью второго параксиального луча, полностью совпадают с точностью до третьего знака после запятой. Апертурные углы системы составляют «tgσ_{A}=(D/2)/(S_{P}-S_{1})=0,0800» («σ_{A}=4,57°») в пространстве предметов и «tgσ_{A}^{'}=(D'/2)/(S'-S_{P'}^{'})=0,0399» («σ_{A}^{'}=2,28°») в пространстве изображений; их отношение «tgσ_{A}/tgσ_{A}^{'}=2,0064=|β_{0}|», что дополнительно подтверждает правильность расчётов.
+
+ succeeded in 1579ms:
+      "PowerShell(*git reset --hard*)",
+      "PowerShell(*--dangerously-skip-permissions*)",
+      "PowerShell(*agy-unlock-analog*)",
+      "Read(**/.env*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)"
+    ],
+    "ask": [
+      "Edit(CLAUDE.md)",
+      "Write(CLAUDE.md)",
+      "Edit(AGENTS.md)",
+      "Write(AGENTS.md)",
+      "Edit(.claude/rules/**)",
+      "Write(.claude/rules/**)",
+      "Edit(.claude/settings.json)",
+      "Write(.claude/settings.json)",
+      "Edit(source/**)",
+      "Write(source/**)",
+      "Edit(Задание_НикитинДР.docx)",
+      "Write(Задание_НикитинДР.docx)",
+      "Bash(git remote add*)",
+      "Bash(gh repo create*)",
+      "Bash(gh gist*)",
+      "Bash(gh repo delete*)",
+      "PowerShell(git remote add*)",
+      "PowerShell(gh repo create*)",
+      "PowerShell(gh gist*)",
+      "PowerShell(gh repo delete*)",
+      "mcp__claude-artifacts__publish_version",
+      "mcp__claude-artifacts__publish_files",
+      "mcp__claude-artifacts__edit_version"
+    ]
+  }
+}
+.claude/rules/docx.md:4:  - "*.docx"
+.claude/rules/docx.md:13:- `calc/build_docx.py` берёт `source/КР_база_автора.docx` - последнюю версию автора из git (`tools/sync_base.py`). Из неё
+.claude/rules/docx.md:19:  - `--draft` - пометки `[уч. …]` и `[аудит Аn]` синим -> `output/КР_черновик_с_пометками.docx`;
+.claude/rules/docx.md:39:`python calc/check_docx.py` (проверяет чистовик и черновик; другие файлы - `[чистовик.docx] [--draft черновик.docx]`).
+calc/audit_p12.py:2:"""Числовой аудит пунктов 1-2 последней версии автора (source/КР_база_автора.docx) против calc/results.json.
+calc/audit_p12.py:17:BASE = os.path.join(ROOT, 'source', 'КР_база_автора.docx')
+calc/build_docx.py:2:"""Сборка курсовой: пункты 1-2 - из последней версии автора (source/КР_база_автора.docx, tools/sync_base.py),
+calc/build_docx.py:30:BASE = os.path.join(ROOT, 'source', 'КР_база_автора.docx')
+calc/build_docx.py:31:FINAL = os.path.join(ROOT, 'Никитин_Д.Р._КР_вариант10_испр.docx')
+calc/build_docx.py:32:DRAFT = os.path.join(ROOT, 'output', 'КР_черновик_с_пометками.docx')
+calc/build_docx.py:962:        tmp = os.path.join(RENDER, 'pass1.docx')
+calc/build_docx.py:985:        shutil.copy(os.path.join(RENDER, os.path.splitext(os.path.basename(FINAL))[0] + '.pdf'),
+calc/build_docx.py:986:                    os.path.join(ROOT, 'output', os.path.splitext(os.path.basename(FINAL))[0] + '.pdf'))
+calc/check_docx.py:4:python calc/check_docx.py [чистовик.docx] [--draft черновик.docx]
+calc/check_docx.py:21:FINAL = os.path.join(ROOT, 'Никитин_Д.Р._КР_вариант10_испр.docx')
+calc/check_docx.py:22:DRAFT = os.path.join(ROOT, 'output', 'КР_черновик_с_пометками.docx')
+calc/check_docx.py:145:    pdf = os.path.join(ROOT, 'output', 'render', os.path.splitext(os.path.basename(path))[0] + '.pdf')
+calc/dump_docx.py:4:python calc/dump_docx.py <файл.docx> [выход.txt]
+tools/check_all.py:25:FINAL = os.path.join(ROOT, 'Никитин_Д.Р._КР_вариант10_испр.docx')
+tools/check_all.py:26:DRAFT = os.path.join(ROOT, 'output', 'КР_черновик_с_пометками.docx')
+tools/check_all.py:29:DEPS = ['calc/results.json', 'source/КР_база_автора.docx', 'calc/build_docx.py', 'calc/omml.py', 'figures/*.png']
+tools/sync_base.py:5:python tools/sync_base.py            fetch + fast-forward + source/КР_база_автора.docx + source/BASE.json
+tools/sync_base.py:19:DOCX = 'Никитин_Д.Р._КР_вариант10_испр.docx'
+tools/sync_base.py:20:BASE = os.path.join(ROOT, 'source', 'КР_база_автора.docx')
+
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "node -e 'const fs=require(''fs'');const pdf=fs.readdirSync(''output/render'').find(f=>f.startsWith(''Никитин'')&&f.endsWith(''.pdf''));const cp=require(''child_process'');const txt=cp.execFileSync(''pdftotext'',[''-layout'',''-enc'',''UTF-8'',''output/render/''+pdf,''-''],{encoding:''utf8''});for(const [j,p] of txt.split(''\\f'').entries()){const lines=p.split(/\\r?\\n/);for(const [i,l] of lines.entries())if(/номер последней|равной|плоскостью изображения|Гельмгольца|2,365311|1,003519 >|независимых методов|номер преломляющей|номер поверхности|Лагранжа|k = 3|k\\s*=\\s*3/.test(l)){console.log(j+1,lines.slice(Math.max(0,i-1),i+2).join(''\\n''))}}'" in C:\Users\Administrator\Desktop\optics-coursework
+ succeeded in 960ms:
+5 
+       Кардинальные элементы в пространстве изображений (k = 3 - номер
+последней поверхности; их положение показано на рисунке 2):
+7        1.3 Расчёт при условии нормировки
+       Для контроля луч пускается на высоте, равной фокусному расстоянию:
+h1= f ' = 30,102387 мм. При этом угол выхода луча должен получиться αk' = 1, а
+7 h1= f ' = 30,102387 мм. При этом угол выхода луча должен получиться αk' = 1, а
+высота на последней поверхности - равной SF' ' . Расчёт приведён в таблице 3.
+
+11 
+        Линейное увеличение находится из инварианта Лагранжа-Гельмгольца:
+
+12        Опорную плоскость ОП₁ совмещаем с плоскостью предмета, а ОП₂ - с
+плоскостью изображения (рисунок 6). Матрица, связывающая опорные
+плоскости, равна произведению матрицы перемещения от последней
+21 
+( )( ) ( ) M зр= 1 - 2,365311 0,924943 2,357018 = 1,003519 0,000000 (46)0
+   1  - 0,033220 0,996494 - 0,033220 0,996494
+21 зрачок лежит левее последней поверхности - на расстоянии
+d1+d2+SP' ' = 4,0 - 2,365311= 1,635 мм правее первой поверхности, т. е. внутри
+первой линзы (1,635 мм<d1= 2,5 мм). Лучи в пространстве изображений через
+22 зрачок мнимый. Он прямой, поскольку βОР2> 0, и немного больше апертурной
+диафрагмы, поскольку βОР2 = 1,003519 > 1.
+
+24 последней поверхности, H3 - его высота на ней, а линейное увеличение в
+зрачках - из инварианта Лагранжа-Гельмгольца (2.8) [1], записанного для
+сопряжённых плоскостей входного и выходного зрачков:
+26 
+2 ·(S ' - SP') 2 ·(88,240526 + 2,365311)
+
+28 Правильность расчёта подтверждена совпадением результатов двух
+независимых методов (таблица 4).
+
+
+2026-12-09T10:17:32.467925Z ERROR codex_memories_write::phase2::agent: memory consolidation artifacts are invalid: memory summary artifact does not start with v1: C:\Users\Administrator\.codex\memories_v2\memory_summary.md
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "node -e 'const fs=require(''fs''), z=require(''zlib'');function zip(p){const b=fs.readFileSync(p),e=b.lastIndexOf(Buffer.from([80,75,5,6])),n=b.readUInt16LE(e+10),out={};let o=b.readUInt32LE(e+16);for(let i=0;i<n;i++){let name=b.subarray(o+46,o+46+b.readUInt16LE(o+28)).toString(),k=b.readUInt32LE(o+42),s=k+30+b.readUInt16LE(k+26)+b.readUInt16LE(k+28),data=b.subarray(s,s+b.readUInt32LE(o+20));if(/\\.xml"'$|'"\\.rels"'$/.test(name))out[name]=(b.readUInt16LE(o+10)===8?z.inflateRawSync(data):data).toString('"''utf8'');o+=46+b.readUInt16LE(o+28)+b.readUInt16LE(o+30)+b.readUInt16LE(o+32)}return out};const paths=[''source/КР_база_автора.docx'',fs.readdirSync(''.'').find(f=>f.endsWith(''.docx'')),''output/КР_черновик_с_пометками.docx''];const par=x=>[...x.matchAll(/<w:p(?:\\s["'^>]*|)>(['"\\s\\S]*?)<\\/w:p>/g)].map(m=>[...m[1].matchAll(/<(?:w|m):t(?:\\s["'^>]*|)>([''^<]*)<'"\\/(?:w|m):t>/g)].map(n=>n[1]).join(''''));const count=(s,c)=>s.split(c).length-1;const blocks=paths.map(p=>{const parts=zip(p),x=parts[''word/document.xml''],cnt={};for(const [k,v] of Object.entries(parts)){const t=v.replace(/&#(x[0-9A-Fa-f]+|[0-9]+);/g,(_,n)=>String.fromCodePoint(n.startsWith(''x'')?parseInt(n.slice(1),16):+n));if(/[\\u2013\\u2014]/.test(t))cnt[k]=[count(t,''\\u2014''),count(t,''\\u2013'')]};const tables=[...x.matchAll(/<w:tbl>([\\s\\S]*?)<\\/w:tbl>/g)].map(m=>par(m[1]).filter(v=>v.includes(''\\u2212''))).filter(t=>t.length);console.log(p,''dashes'',JSON.stringify(cnt),''minus-bearing tables'',tables.map(t=>t.join(''|'')).join(''\\n''));return par(x)});for(const s of blocks[0].filter(s=>/[\\u2013\\u2014]/.test(s))){const i=s.search(/[\\u2013\\u2014]/);console.log(s.slice(Math.max(0,i-35),i+65))}'" in C:\Users\Administrator\Desktop\optics-coursework
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "node -e 'const cp=require(''child_process''),fs=require(''fs'');const pdf=''output/render/''+fs.readdirSync(''output/render'').find(f=>f.startsWith(''Никитин'')&&f.endsWith(''.pdf''));const txt=cp.execFileSync(''pdftotext'',[''-layout'',''-enc'',''UTF-8'',pdf,''-''],{encoding:''utf8''});for(const [i,p] of txt.split(''\\f'').entries()){const ls=p.split(/\\r?\\n/);const captions=ls.filter(l=>/"'^'"\\s*(Рисунок|Таблица)\\s+[1-6]\\b/.test(l));if(captions.length)console.log(i+1,captions.join(''\\n''));}console.log(''pdf forbidden dashes'',txt.match(/[\\u2014\\u2013]/g)?.length||0);console.log(''same PDF'',fs.readFileSync(pdf).equals(fs.readFileSync(pdf.replace(''render/'',''''))));'" in C:\Users\Administrator\Desktop\optics-coursework
+ succeeded in 0ms:
+source/КР_база_автора.docx dashes {"word/document.xml":[28,2]} minus-bearing tables −16,2|−0,009509|−0,090023|−106,0|−0,805180
+−0,154047|−0,009509|−0,094491|−0,018530|−0,011223|−0,028057|−18,5|−0,651133
+−16,2|−0,009509|−0,270991|−106,0|−0,805180
+−2,259|−2,259|−30,102|−30,102|−29,997|−29,997
+−0,222222|−0,222222|−16,2|−0,009509|−0,093223|−106,0|−0,805180
+−2,0064|−2,0064|−20,064|−20,064
+−16,2|−0,009509|−0,336469|−106,0|−0,805180|−0,003979|−0,523782
+−2,365|−2,365
+Никитин_Д.Р._КР_вариант10_испр.docx dashes {} minus-bearing tables −16,2|−0,009509|−0,090023|−106,0|−0,805180
+−0,154047|−0,009509|−0,094491|−0,018530|−0,011223|−0,028057|−18,5|−0,651133
+−16,2|−0,009509|−0,270991|−106,0|−0,805180
+−2,259|−2,259|−30,102|−30,102|−29,997|−29,997
+−0,222222|−0,222222|−16,2|−0,009509|−0,093223|−106,0|−0,805180
+−2,0064|−2,0064|−20,064|−20,064
+−16,2|−0,009509|−0,336469|−106,0|−0,805180|−0,003979|−0,523782
+−2,365|−2,365
+output/КР_черновик_с_пометками.docx dashes {} minus-bearing tables −16,2|−0,009509|−0,090023|−106,0|−0,805180
+−0,154047|−0,009509|−0,094491|−0,018530|−0,011223|−0,028057|−18,5|−0,651133
+−16,2|−0,009509|−0,270991|−106,0|−0,805180
+−2,259|−2,259|−30,102|−30,102|−29,997|−29,997
+−0,222222|−0,222222|−16,2|−0,009509|−0,093223|−106,0|−0,805180
+−2,0064|−2,0064|−20,064|−20,064
+−16,2|−0,009509|−0,336469|−106,0|−0,805180|−0,003979|−0,523782
+−2,365|−2,365
+Рисунок 1 — Схема оптической системы
+Таблица 1 — Первый параксиальный луч, прямой ход (h₁ = 10 мм, α₁ = 0)
+ в пространстве изображений (k = 3 — номер последней поверхности):
+Рисунок 2 — Кардинальные элементы в пространстве изображений
+Таблица 2 — Первый параксиальный луч, обратный ход (h₁ = 10 мм, α₁ = 0)
+Рисунок 3 — Кардинальные элементы дуплета (масштаб условный)
+ а высота на последней поверхности — равной SF''.
+Таблица 3 — Расчёт при условии нормировки (h₁ = f′, α₁ = 0)
+Рисунок 4 — Схема дуплета для расчёта матричным методом
+Таблица 4 — Кардинальные элементы дуплета
+Таблица 5 — Первый параксиальный луч из осевой точки предмета (h₁ = 10 мм)
+ие находится из инварианта Лагранжа–Гельмгольца:
+Рисунок 5 — Ход первого параксиального луча из осевой точки предмета
+ещаем с плоскостью предмета, а ОП₂ — с плоскостью изображения (рисунок 6). Матрица, связывающая опор
+Рисунок 6 — Схема для расчёта положения и размера изображения матричным мет
+Таблица 6 — Положение и размер изображения
+не первой преломляющей поверхности — на расстоянии R=-S1=45 мм правее осевой точки предмета A, а вто
+где Li — матрица части оптической системы от ОП₁ до i-й диафрагмы. Вычис
+Таблица 7 — Определение апертурной диафрагмы матричным методом
+Рисунок 7 — Схема определения апертурной диафрагмы и зрачков матричным мето
+ между входным зрачком и АД (где P — расстояние от входного зрачка до ОП₁):
+Выходной зрачок — это параксиальное изображение апертурной диафрагмы в пространст
+нужно повернуть по часовой стрелке — угол положителен:
+Таблица 8 — Второй параксиальный луч через центр апертурной диафрагмы (H₁ =
+ его размер (из инварианта Лагранжа–Гельмгольца):
+Рисунок 8 — Ход второго параксиального луча и положение выходного зрачка (м
+Таблица 9 — Положение и размеры апертурной диафрагмы, входного и выходного 
+ № 10) двумя независимыми методами — методом расчёта параксиальных лучей и матричным методом. Все ре
+0 мм, D=7,200 мм). Выходной зрачок — мнимый, прямой (βор=1,004), имеет диаметр D'=7,225 мм и располо
+
+ succeeded in 0ms:
+4 Рисунок 1 - Схема оптической системы
+5 Таблица 1 - Первый параксиальный луч, прямой ход (h₁ = 10 мм, α₁ = 0)
+6        Рисунок 2 - Кардинальные элементы в пространстве изображений
+Таблица 2 - Первый параксиальный луч, обратный ход (h₁ = 10 мм, α₁ = 0)
+7            Рисунок 3 - Кардинальные элементы дуплета (масштаб условный)
+8 Таблица 3 - Расчёт при условии нормировки (h₁ = f′, α₁ = 0)
+             Рисунок 4 - Схема дуплета для расчёта матричным методом
+10 Таблица 4 - Кардинальные элементы дуплета
+11 Таблица 5 - Первый параксиальный луч из осевой точки предмета (h₁ = 10
+12        Рисунок 5 - Ход первого параксиального луча из осевой точки предмета
+13 Рисунок 6 - Схема для расчёта положения и размера изображения матричным
+14 Таблица 6 - Положение и размер изображения
+pdf forbidden dashes 0
+same PDF true
+
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "git grep -n -i -E 'корн[еяю]|из корня|\\.\\./.*[.]pdf|[.]pdf\\)|[.]docx\\)|source/|[.]pdf"'`'"' -- .gitignore .gitattributes '.claude/**' 'tools/review.py' docs/2026-12-09-punkt3.md README.md review/prompt_p3_r3.md review/prompt_agy_p3_r3.md | Select-Object -First 125" in C:\Users\Administrator\Desktop\optics-coursework
+ succeeded in 1035ms:
+.claude/rules/docx.md:13:- `calc/build_docx.py` берёт `source/КР_база_автора.docx` - последнюю версию автора из git (`tools/sync_base.py`). Из неё
+.claude/settings.json:67:      "Edit(source/**)",
+.claude/settings.json:68:      "Write(source/**)",
+.claude/settings.json:69:      "Edit(Задание_НикитинДР.docx)",
+.claude/settings.json:70:      "Write(Задание_НикитинДР.docx)",
+README.md:11:- `source/Разбор_КР_Прикладная_оптика_Вариант10.pdf` — подробный методический разбор всей курсовой к защите (13 стр., формулы, схемы, топ-15 вопросов преподавателя).
+README.md:12:- `source/Задание_НикитинДР.docx` — исходное задание (вариант № 10).
+README.md:13:- `source/Евтихиева О А Прикладная оптика.pdf` — учебное пособие О.А. Евтихиевой «Геометрическая оптика» (МЭИ, 2021).
+review/prompt_p3_r3.md:22:Материалы: `output/КР_черновик_дамп.txt`, `output/чистовик_дамп.txt`, `output/render/Никитин_Д.Р._КР_вариант10_испр.pdf`,
+
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "node -e 'const cp=require(''child_process''),fs=require(''fs'');const pdf=''output/render/''+fs.readdirSync(''output/render'').find(f=>f.startsWith(''Никитин'')&&f.endsWith(''.pdf''));for(const page of [5,7,11,12,21,22]){const html=cp.execFileSync(''pdftotext'',[''-bbox-layout'',''-f'',String(page),''-l'',String(page),pdf,''-''],{encoding:''utf8''});for(const l of html.matchAll(/<line\\b["'^>]*>['"\\s\\S]*?<\\/line>/g)){const words=[...l[0].matchAll(/<word\\b["'^>]*>(.*?)<'"\\/word>/g)].map(m=>m[1]).join('' '');if(/номер"'$|поверхности - равной|Гельмгольца|совмещаем с плоскостью|2,365311.*1,635|Он прямой/.test(words))console.log(page,l[0].split('"''>'')[0],words)}}'" in C:\Users\Administrator\Desktop\optics-coursework
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "node -e 'const fs=require(''fs'');for(const f of [''tools/review.py'',''tools/check_all.py'',''review/prompt_p3_r4.md'',''docs/decisions.md'',''review/inputs/textbook_excerpts.md'']){const lines=fs.readFileSync(f,''utf8'').split(/\\r?\\n/);console.log(f);for(const [i,l] of lines.entries())if(/source|prompt|корн|\\.pdf|\\.docx|расстояни[ея]|увеличени[ея]|округл/.test(l)&&l.length<900)console.log(i+1,l.slice(0,200))}'" in C:\Users\Administrator\Desktop\optics-coursework
+ succeeded in 763ms:
+tools/review.py
+6 Codex:       промпт review/prompt_<имя>.md -> stdin; рабочая папка - корень проекта (Codex сам читает файлы, песочница
+9 Antigravity: промпт review/prompt_agy_<имя>.md (если есть, иначе review/prompt_<имя>.md, не длиннее 30 000 знаков - предел
+54     prompt = os.path.join(REVIEW, f'prompt_{name}.md')
+58         print('Codex:', ' '.join(rel(c) if os.path.isabs(c) and c.startswith(ROOT) else c for c in cmd), '<', rel(prompt))
+61     with open(prompt, 'rb') as fin, open(log, 'wb') as flog:
+69     prompt = os.path.join(REVIEW, f'prompt_agy_{name}.md')
+70     if not os.path.exists(prompt):
+71         prompt = os.path.join(REVIEW, f'prompt_{name}.md')
+72     text = open(prompt, encoding='utf-8').read()
+74         raise SystemExit(f'промпт Antigravity {rel(prompt)}: {len(text)} знаков > {AGY_LIMIT}')
+79         print('Antigravity:', ' '.join(cmd[:-1]), f'<текст {rel(prompt)}, {len(text)} знаков>')
+104         p = os.path.join(REVIEW, f'prompt_{name}.md')
+109         p = os.path.join(REVIEW, f'prompt_agy_{name}.md')
+110         p = p if os.path.exists(p) else os.path.join(REVIEW, f'prompt_{name}.md')
+tools/check_all.py
+25 FINAL = os.path.join(ROOT, 'Никитин_Д.Р._КР_вариант10_испр.docx')
+26 DRAFT = os.path.join(ROOT, 'output', 'КР_черновик_с_пометками.docx')
+29 DEPS = ['calc/results.json', 'source/КР_база_автора.docx', 'calc/build_docx.py', 'calc/omml.py', 'figures/*.png']
+review/prompt_p3_r4.md
+15 5. Исходные файлы перенесены из корня в `source/`: задание, учебник, разбор автора к защите.
+18 `output/render/Никитин_Д.Р._КР_вариант10_испр.pdf`, `Никитин_Д.Р._КР_вариант10_испр.docx`, `docs/audit_p1_p2.md`,
+docs/decisions.md
+17 | 2026-12-09 | Исходные файлы - в `source/`: задание, учебник, разбор автора к защите (перенесены из корня `git mv`). Сдаваемая курсовая - в корне. | «перенеси из корня директории все исходные файлы в
+24 | 2026-12-09 | Основа сборки - последняя версия курсовой автора из git: `tools/sync_base.py` -> `source/КР_база_автора.docx`, сейчас коммит 02929ef. Берутся пункты 1-2 автора; пункт 3, заключение и сп
+review/inputs/textbook_excerpts.md
+4 Файл `source/Евтихиева О А Прикладная оптика.pdf` - скан без текстового слоя; номер страницы PDF = печатный номер. Страницы в PNG
+12 ## § 2.5-2.6 Лагранж-Гельмгольц и увеличения (с. 17-18)
+15 - Узловые точки (с. 18): сопряжённые точки, в которых угловое увеличение равно 1 (z′ = f, z = f′); узловые точки и
+
+ exited 1 in 853ms:
+pdftotext version 4.06 [www.xpdfreader.com]
+Copyright 1996-2025 Glyph & Cog, LLC
+Usage: pdftotext [options] <PDF-file> [<text-file>]
+  -f <int>               : first page to convert
+  -l <int>               : last page to convert
+  -layout                : maintain original physical layout
+  -simple                : simple one-column page layout
+  -simple2               : simple one-column page layout, version 2
+  -table                 : similar to -layout, but optimized for tables
+  -lineprinter           : use strict fixed-pitch/height layout
+  -raw                   : keep strings in content stream order
+  -fixed <number>        : assume fixed-pitch (or tabular) text
+  -linespacing <number>  : fixed line spacing for LinePrinter mode
+  -clip                  : separate clipped text
+  -nodiag                : discard diagonal text
+  -enc <string>          : output text encoding name
+  -eol <string>          : output end-of-line convention (unix, dos, or mac)
+  -nopgbrk               : don't insert a page break at the end of each page
+  -bom                   : insert a Unicode BOM at the start of the text file
+  -marginl <number>      : left page margin
+  -marginr <number>      : right page margin
+  -margint <number>      : top page margin
+  -marginb <number>      : bottom page margin
+  -opw <string>          : owner password (for encrypted files)
+  -upw <string>          : user password (for encrypted files)
+  -verbose               : print per-page status information
+  -q                     : don't print any messages or errors
+  -cfg <string>          : configuration file to use in place of .xpdfrc
+  -listencodings         : list all available output text encodings
+  -v                     : print copyright and version info
+  -h                     : print usage information
+  -help                  : print usage information
+  --help                 : print usage information
+  -?                     : print usage information
+node:child_process:1029
+    throw err;
+    ^
+
+Error: Command failed: pdftotext -bbox-layout -f 5 -l 5 output/render/Никитин_Д.Р._КР_вариант10_испр.pdf -
+pdftotext version 4.06 [www.xpdfreader.com]
+Copyright 1996-2025 Glyph & Cog, LLC
+Usage: pdftotext [options] <PDF-file> [<text-file>]
+  -f <int>               : first page to convert
+  -l <int>               : last page to convert
+  -layout                : maintain original physical layout
+  -simple                : simple one-column page layout
+  -simple2               : simple one-column page layout, version 2
+  -table                 : similar to -layout, but optimized for tables
+  -lineprinter           : use strict fixed-pitch/height layout
+  -raw                   : keep strings in content stream order
+  -fixed <number>        : assume fixed-pitch (or tabular) text
+  -linespacing <number>  : fixed line spacing for LinePrinter mode
+  -clip                  : separate clipped text
+  -nodiag                : discard diagonal text
+  -enc <string>          : output text encoding name
+  -eol <string>          : output end-of-line convention (unix, dos, or mac)
+  -nopgbrk               : don't insert a page break at the end of each page
+  -bom                   : insert a Unicode BOM at the start of the text file
+  -marginl <number>      : left page margin
+  -marginr <number>      : right page margin
+  -margint <number>      : top page margin
+  -marginb <number>      : bottom page margin
+  -opw <string>          : owner password (for encrypted files)
+  -upw <string>          : user password (for encrypted files)
+  -verbose               : print per-page status information
+  -q                     : don't print any messages or errors
+  -cfg <string>          : configuration file to use in place of .xpdfrc
+  -listencodings         : list all available output text encodings
+  -v                     : print copyright and version info
+  -h                     : print usage information
+  -help                  : print usage information
+  --help                 : print usage information
+  -?                     : print usage information
+
+    at genericNodeError (node:internal/errors:999:15)
+    at wrappedFn (node:internal/errors:544:14)
+    at checkExecSyncError (node:child_process:990:11)
+    at Object.execFileSync (node:child_process:1026:15)
+    at [eval]:1:215
+    at runScriptInThisContext (node:internal/vm:219:10)
+    at node:internal/process/execution:485:12
+    at [eval]-wrapper:6:24
+    at runScriptInContext (node:internal/process/execution:483:60)
+    at evalFunction (node:internal/process/execution:317:30) {
+  status: 99,
+  signal: null,
+  output: [
+    null,
+    '',
+    'pdftotext version 4.06 [www.xpdfreader.com]\r\n' +
+      'Copyright 1996-2025 Glyph & Cog, LLC\r\n' +
+      'Usage: pdftotext [options] <PDF-file> [<text-file>]\r\n' +
+      '  -f <int>               : first page to convert\r\n' +
+      '  -l <int>               : last page to convert\r\n' +
+      '  -layout                : maintain original physical layout\r\n' +
+      '  -simple                : simple one-column page layout\r\n' +
+      '  -simple2               : simple one-column page layout, version 2\r\n' +
+      '  -table                 : similar to -layout, but optimized for tables\r\n' +
+      '  -lineprinter           : use strict fixed-pitch/height layout\r\n' +
+      '  -raw                   : keep strings in content stream order\r\n' +
+      '  -fixed <number>        : assume fixed-pitch (or tabular) text\r\n' +
+      '  -linespacing <number>  : fixed line spacing for LinePrinter mode\r\n' +
+      '  -clip                  : separate clipped text\r\n' +
+      '  -nodiag                : discard diagonal text\r\n' +
+      '  -enc <string>          : output text encoding name\r\n' +
+      '  -eol <string>          : output end-of-line convention (unix, dos, or mac)\r\n' +
+      "  -nopgbrk               : don't insert a page break at the end of each page\r\n" +
+      '  -bom                   : insert a Unicode BOM at the start of the text file\r\n' +
+      '  -marginl <number>      : left page margin\r\n' +
+      '  -marginr <number>      : right page margin\r\n' +
+      '  -margint <number>      : top page margin\r\n' +
+      '  -marginb <number>      : bottom page margin\r\n' +
+      '  -opw <string>          : owner password (for encrypted files)\r\n' +
+      '  -upw <string>          : user password (for encrypted files)\r\n' +
+      '  -verbose               : print per-page status information\r\n' +
+      "  -q                     : don't print any messages or errors\r\n" +
+      '  -cfg <string>          : configuration file to use in place of .xpdfrc\r\n' +
+      '  -listencodings         : list all available output text encodings\r\n' +
+      '  -v                     : print copyright and version info\r\n' +
+      '  -h                     : print usage information\r\n' +
+      '  -help                  : print usage information\r\n' +
+      '  --help                 : print usage information\r\n' +
+      '  -?                     : print usage information\r\n'
+  ],
+  pid: 6496,
+  stdout: '',
+  stderr: 'pdftotext version 4.06 [www.xpdfreader.com]\r\n' +
+    'Copyright 1996-2025 Glyph & Cog, LLC\r\n' +
+    'Usage: pdftotext [options] <PDF-file> [<text-file>]\r\n' +
+    '  -f <int>               : first page to convert\r\n' +
+    '  -l <int>               : last page to convert\r\n' +
+    '  -layout                : maintain original physical layout\r\n' +
+    '  -simple                : simple one-column page layout\r\n' +
+    '  -simple2               : simple one-column page layout, version 2\r\n' +
+    '  -table                 : similar to -layout, but optimized for tables\r\n' +
+    '  -lineprinter           : use strict fixed-pitch/height layout\r\n' +
+    '  -raw                   : keep strings in content stream order\r\n' +
+    '  -fixed <number>        : assume fixed-pitch (or tabular) text\r\n' +
+    '  -linespacing <number>  : fixed line spacing for LinePrinter mode\r\n' +
+    '  -clip                  : separate clipped text\r\n' +
+    '  -nodiag                : discard diagonal text\r\n' +
+    '  -enc <string>          : output text encoding name\r\n' +
+    '  -eol <string>          : output end-of-line convention (unix, dos, or mac)\r\n' +
+    "  -nopgbrk               : don't insert a page break at the end of each page\r\n" +
+    '  -bom                   : insert a Unicode BOM at the start of the text file\r\n' +
+    '  -marginl <number>      : left page margin\r\n' +
+    '  -marginr <number>      : right page margin\r\n' +
+    '  -margint <number>      : top page margin\r\n' +
+    '  -marginb <number>      : bottom page margin\r\n' +
+    '  -opw <string>          : owner password (for encrypted files)\r\n' +
+    '  -upw <string>          : user password (for encrypted files)\r\n' +
+    '  -verbose               : print per-page status information\r\n' +
+    "  -q                     : don't print any messages or errors\r\n" +
+    '  -cfg <string>          : configuration file to use in place of .xpdfrc\r\n' +
+    '  -listencodings         : list all available output text encodings\r\n' +
+    '  -v                     : print copyright and version info\r\n' +
+    '  -h                     : print usage information\r\n' +
+    '  -help                  : print usage information\r\n' +
+    '  --help                 : print usage information\r\n' +
+    '  -?                     : print usage information\r\n'
+}
+
+Node.js v26.13.0
+
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "node -e 'const fs=require(''fs''),cp=require(''child_process'');const pdf=''output/render/''+fs.readdirSync(''output/render'').find(f=>f.startsWith(''Никитин'')&&f.endsWith(''.pdf''));const txt=cp.execFileSync(''pdftotext'',[''-layout'',''-enc'',''UTF-8'',pdf,''-''],{encoding:''utf8''});for(const n of [10,21,22,28])console.log(''PAGE'',n,txt.split(''\\f'')[n-1]);'" in C:\Users\Administrator\Desktop\optics-coursework
+exec
+"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "node -e 'const fs=require(''fs''), z=require(''zlib'');function zip(p){const b=fs.readFileSync(p),e=b.lastIndexOf(Buffer.from([80,75,5,6])),n=b.readUInt16LE(e+10),out={};let o=b.readUInt32LE(e+16);for(let i=0;i<n;i++){let name=b.subarray(o+46,o+46+b.readUInt16LE(o+28)).toString(),k=b.readUInt32LE(o+42),s=k+30+b.readUInt16LE(k+26)+b.readUInt16LE(k+28),data=b.subarray(s,s+b.readUInt32LE(o+20));if(/\\.xml"'$|'"\\.rels"'$/.test(name))out[name]=(b.readUInt16LE(o+10)===8?z.inflateRawSync(data):data).toString('"''utf8'');o+=46+b.readUInt16LE(o+28)+b.readUInt16LE(o+30)+b.readUInt16LE(o+32)}return out};const paths=[''source/КР_база_автора.docx'',fs.readdirSync(''.'').find(f=>f.endsWith(''.docx'')),''output/КР_черновик_с_пометками.docx''];const par=x=>[...x.matchAll(/<w:p(?:\\s["'^>]*|)>(['"\\s\\S]*?)<\\/w:p>/g)].map(m=>[...m[1].matchAll(/<(?:w|m):t(?:\\s["'^>]*|)>([''^<]*)<'"\\/(?:w|m):t>/g)].map(n=>n[1]).join(''''));const count=(s,c)=>s.split(c).length-1;const minusCells=doc=>[...zip(doc)[''word/document.xml''].matchAll(/<w:tbl>([\\s\\S]*?)<\\/w:tbl>/g)].map(t=>[...t[1].matchAll(/<w:tr\\b["'^>]*>(['"\\s\\S]*?)<\\/w:tr>/g)].flatMap((r,i)=>[...r[1].matchAll(/<w:tc\\b["'^>]*>(['"\\s\\S]*?)<\\/w:tc>/g)].flatMap((c,j)=>{const s=par(c[1]).join('''');return s.includes(''\\u2212'')?[[i,j,s]]:[]}))).filter(a=>a.length);const arr=paths.map(minusCells);console.log(''tables 1-6'',arr[0].slice(0,6).map(t=>t.length),''base=clean=draft'',arr.every(a=>JSON.stringify(a.slice(0,6))===JSON.stringify(arr[0].slice(0,6))));const src=fs.readdirSync(''source'');for(const s of src.filter(s=>"'!s.includes('"''база'')&&/\\.pdf|\\.docx/.test(s)))console.log(s,fs.statSync(''source/''+s).size,''rootExists'',fs.existsSync(s));'" in C:\Users\Administrator\Desktop\optics-coursework
+ succeeded in 782ms:
+tables 1-6 [ 5, 8, 5, 6, 7, 4 ] base=clean=draft true
+Евтихиева О А Прикладная оптика.pdf 3977411 rootExists false
+Задание_НикитинДР.docx 15039 rootExists false
+Разбор_КР_Прикладная_оптика_Вариант10.pdf 1039066 rootExists false
+
+ succeeded in 1030ms:
+PAGE 10                SF= D n1 = 0,996494 = - 29,997 мм (14)
+
+                       C - 0,033220
+
+              SH= ( D - 1) n1 = 0,996494 - 1 = 0,106 мм (15)
+
+                        C - 0,033220
+
+       1.5 Сравнение результатов
+       Кардинальные элементы, найденные двумя методами, сведены в
+таблицу 4.
+
+Таблица 4 - Кардинальные элементы дуплета
+
+Величина                                   Метод расчёта
+
+ f ' , мм     Первый параксиальный луч     Матричный метод
+ SF ' ' , мм
+SH ' ' , мм   30,102                                      30,102
+  f , мм
+ SF , мм      27,843                                      27,843
+ SH , мм
+              −2,259                                      −2,259
+
+              −30,102                                     −30,102
+
+              −29,997                                     −29,997
+
+              0,106                                       0,106
+
+       Значения, полученные двумя независимыми методами, совпадают с
+точностью до третьего знака после запятой. Дуплет находится в воздухе,
+поэтому его узловые точки совпадают с главными [1]: передняя узловая точка
+расположена на 0,106 мм правее вершины первой поверхности, задняя - на
+2,259 мм левее вершины последней поверхности.
+
+              10
+
+PAGE 21    βОР 2 = A = Q11 + P ' Q21= Q11 Q22−Q12 Q21 = 1             (41)
+          Q22  Q22
+
+       (определитель Qs равен единице: при координатах луча y и V = nα
+матрицы преломления и перемещения унимодулярны [1]). Апертурная
+диафрагма лежит в плоскости вершины первой поверхности, и преломление
+на этой поверхности происходит в той же плоскости, поэтому матрица Qs от
+АД до последней поверхности совпадает с матрицей всего дуплета (9).
+Матрица R1 не меняет элементов Q12 и Q22, поэтому положение и размер
+выходного зрачка не зависят от того, отнесена ли она к Qs:
+
+   ( ) Qs = M = R3 T 2 R2 T 1 R1= 0,924943 2,357018 .         (42)
+                                  - 0,033220 0,996494
+
+      SP' ' = P ' = - 2,357018 = - 2,365 мм , (43)
+
+                   0,996494
+
+      βОР2= 1 ≈ 1,003519 ≈ 1,004 , (44)
+
+              0,996494
+
+   D ' = βОР2 D АД = 1,003519 · 7,2 = 7,225 мм .              (45)
+
+Проверка: матрица преобразования между АД и выходным зрачком
+
+( )( ) ( ) M зр= 1 - 2,365311 0,924943 2,357018 = 1,003519 0,000000 (46)0
+   1  - 0,033220 0,996494 - 0,033220 0,996494
+
+       имеет коэффициент B = 0 - плоскости АД и выходного зрачка сопряжены
+- и определитель 1,003519 · 0,996494 - 0 ·(- 0,033220) ≈ 1,000000, как у произведения
+унимодулярных матриц. Линейное увеличение в зрачках по формуле (27):
+βОР= βОР1 βОР2 = 1,000 · 1,003519 = 1,004.
+
+       Отрицательный знак отрезка SP' ' = - 2,365 мм означает, что выходной
+зрачок лежит левее последней поверхности - на расстоянии
+d1+d2+SP' ' = 4,0 - 2,365311= 1,635 мм правее первой поверхности, т. е. внутри
+первой линзы (1,635 мм<d1= 2,5 мм). Лучи в пространстве изображений через
+него не проходят - через него проходят их продолжения, поэтому выходной
+
+      21
+
+PAGE 22 зрачок мнимый. Он прямой, поскольку βОР2> 0, и немного больше апертурной
+диафрагмы, поскольку βОР2 = 1,003519 > 1.
+
+      Рисунок 8 - Схема определения положения входного и выходного зрачков
+                                         матричным методом
+
+       3.3 Расчёт с помощью второго параксиального луча
+       Если положение апертурной диафрагмы известно, положение зрачков
+можно определить расчётом второго параксиального луча, проходящего через
+центр АД [1]. В рассматриваемой системе апертурная диафрагма расположена
+перед всеми преломляющими элементами, т. е. в пространстве предметов.
+Части системы перед АД нет, поэтому входной зрачок совпадает с апертурной
+диафрагмой: SP = 0 мм, D = DАД =7,200 мм. Для определения выходного зрачка
+второй параксиальный луч проводится через центр АД в прямом ходе через
+
+                                                         22
+
+PAGE 28       Заключение
+
+       В курсовой работе выполнен параксиальный расчёт склеенного дуплета
+(вариант № 10) двумя независимыми методами - расчётом параксиальных
+лучей и матричным методом. Результаты, полученные обоими методами,
+совпали.
+
+       1. Определены кардинальные элементы дуплета: фокусные расстояния
+f ' = 30,102 мм и f = - 30,102 мм, фокальные отрезки SF' ' = 27,843 мм и
+SF = - 29,997 мм, положения главных плоскостей SH ' ' = - 2,259 мм и SH = 0,106 мм;
+система находится в воздухе, поэтому узловые точки совпадают с главными.
+Правильность расчёта подтверждена совпадением результатов двух
+независимых методов (таблица 4).
+
+       2. Рассчитаны положение и размер изображения предмета высотой
+y1=10 мм, расположенного на расстоянии S1= - 45 мм: изображение
+действительное, перевёрнутое, увеличенное (β0 = - 2,0064), имеет высоту
+y ' = - 20,064 мм и находится на расстоянии S ' = 88,241 мм за последней
+поверхностью системы.
+
+       3. Матричным методом установлено, что апертурной диафрагмой
+является оправа первой преломляющей поверхности (DАД =7,200 мм); выбор
+подтверждён ходом первого параксиального луча. Входной зрачок совпадает
+с апертурной диафрагмой (SP = 0 мм, D =7,200 мм). Выходной зрачок - мнимый,
+прямой, расположен внутри первой линзы на расстоянии SP' ' = - 2,365 мм от
+последней поверхности, его диаметр D ' =7,225 мм, линейное увеличение в
+зрачках βОР =1,004. Матричный метод и расчёт второго параксиального луча
+дали одинаковые результаты. Апертурные углы: σ A = 4,574 °, σ A' = 2,283 °.
+
+                                                         28
+
+
+codex
+принято
+
+Замечаний нет. Все три замечания круга 3 закрыты.
+
+### Что проверено и верно
+
+1. **Положение выходного зрачка после (46).** Отсчёт от первой поверхности даёт `4,0 - 2,365311 = 1,634689 мм`. При округлении до тысячных получается **1,635 мм правее первой поверхности**. Координата лежит внутри первой линзы толщиной 2,5 мм. Подстановка в черновике и чистовике совпадает. [Расчёт](<C:/Users/Administrator/Desktop/optics-coursework/calc/results.json>) · [Чистовик, строка 281](<C:/Users/Administrator/Desktop/optics-coursework/output/чистовик_дамп.txt:281>)
+
+2. **Ориентация и размер зрачка.** В п. 3.2 каждый вывод обоснован своим условием. Положительный знак увеличения означает, что зрачок прямой. Значение `β_ОР2 = 1,003519 > 1` означает, что его диаметр немного больше диаметра апертурной диафрагмы. Формула (45) даёт 7,225 мм при диаметре диафрагмы 7,200 мм. [PDF, с. 21 и 22](<C:/Users/Administrator/Desktop/optics-coursework/output/render/Никитин_Д.Р._КР_вариант10_испр.pdf>)
+
+3. **Основание вывода о правильности расчёта.** Обе авторские формулировки в п. 1.2 и 1.3 учтены в рекомендации Р6. В заключении на с. 28 вывод опирается на таблицу 4. В ней все шесть кардинальных элементов, рассчитанных первым параксиальным лучом и матричным методом, совпадают до 0,001 мм. [Рекомендация Р6](<C:/Users/Administrator/Desktop/optics-coursework/docs/audit_p1_p2.md:181>) · [Заключение](<C:/Users/Administrator/Desktop/optics-coursework/output/чистовик_дамп.txt:334>)
+
+4. **Все 16 замен в авторском тексте сохраняют смысл.** В 12 подписях дефис отделяет номер рисунка или таблицы от названия. В оборотах «k = 3 - номер последней поверхности», «поверхности - равной» и «ОП₂ - с плоскостью изображения» следующее слово однозначно задаёт пояснение или продолжение фразы. В PDF во всех трёх местах оно стоит на одной строке с дефисом. Написание «Лагранжа-Гельмгольца» также осталось на одной строке. В XML чистовика и черновика и в текстовом слое чистового PDF вхождений U+2014 и U+2013 нет. В таблицах 1-6 сверены все **35 ячеек** с минусом U+2212. Их позиции, знаки и числа совпадают с авторской базой. [Метод `_hyphens`](<C:/Users/Administrator/Desktop/optics-coursework/calc/build_docx.py:247>) · [Чистовой DOCX](<C:/Users/Administrator/Desktop/optics-coursework/Никитин_Д.Р._КР_вариант10_испр.docx>)
+
+5. **Перенос исходников не нарушил рабочие пути.** Все три файла находятся в `source/`. Действующая документация указывает новые пути, а скрипты сборки и проверок не обращаются к прежним. Старое имя учебника осталось в запросе Antigravity первого круга. В настройках Claude также сохранились два правила для прежнего пути задания, при этом действующие правила `Edit(source/**)` и `Write(source/**)` охватывают его новое расположение. [Перечень исходников](<C:/Users/Administrator/Desktop/optics-coursework/README.md:11>) · [Запрос первого круга](<C:/Users/Administrator/Desktop/optics-coursework/review/prompt_agy_p3_r1.md:191>) · [Настройки Claude](<C:/Users/Administrator/Desktop/optics-coursework/.claude/settings.json:67>)
+tokens used
+46,337
+принято
+
+Замечаний нет. Все три замечания круга 3 закрыты.
+
+### Что проверено и верно
+
+1. **Положение выходного зрачка после (46).** Отсчёт от первой поверхности даёт `4,0 - 2,365311 = 1,634689 мм`. При округлении до тысячных получается **1,635 мм правее первой поверхности**. Координата лежит внутри первой линзы толщиной 2,5 мм. Подстановка в черновике и чистовике совпадает. [Расчёт](<C:/Users/Administrator/Desktop/optics-coursework/calc/results.json>) · [Чистовик, строка 281](<C:/Users/Administrator/Desktop/optics-coursework/output/чистовик_дамп.txt:281>)
+
+2. **Ориентация и размер зрачка.** В п. 3.2 каждый вывод обоснован своим условием. Положительный знак увеличения означает, что зрачок прямой. Значение `β_ОР2 = 1,003519 > 1` означает, что его диаметр немного больше диаметра апертурной диафрагмы. Формула (45) даёт 7,225 мм при диаметре диафрагмы 7,200 мм. [PDF, с. 21 и 22](<C:/Users/Administrator/Desktop/optics-coursework/output/render/Никитин_Д.Р._КР_вариант10_испр.pdf>)
+
+3. **Основание вывода о правильности расчёта.** Обе авторские формулировки в п. 1.2 и 1.3 учтены в рекомендации Р6. В заключении на с. 28 вывод опирается на таблицу 4. В ней все шесть кардинальных элементов, рассчитанных первым параксиальным лучом и матричным методом, совпадают до 0,001 мм. [Рекомендация Р6](<C:/Users/Administrator/Desktop/optics-coursework/docs/audit_p1_p2.md:181>) · [Заключение](<C:/Users/Administrator/Desktop/optics-coursework/output/чистовик_дамп.txt:334>)
+
+4. **Все 16 замен в авторском тексте сохраняют смысл.** В 12 подписях дефис отделяет номер рисунка или таблицы от названия. В оборотах «k = 3 - номер последней поверхности», «поверхности - равной» и «ОП₂ - с плоскостью изображения» следующее слово однозначно задаёт пояснение или продолжение фразы. В PDF во всех трёх местах оно стоит на одной строке с дефисом. Написание «Лагранжа-Гельмгольца» также осталось на одной строке. В XML чистовика и черновика и в текстовом слое чистового PDF вхождений U+2014 и U+2013 нет. В таблицах 1-6 сверены все **35 ячеек** с минусом U+2212. Их позиции, знаки и числа совпадают с авторской базой. [Метод `_hyphens`](<C:/Users/Administrator/Desktop/optics-coursework/calc/build_docx.py:247>) · [Чистовой DOCX](<C:/Users/Administrator/Desktop/optics-coursework/Никитин_Д.Р._КР_вариант10_испр.docx>)
+
+5. **Перенос исходников не нарушил рабочие пути.** Все три файла находятся в `source/`. Действующая документация указывает новые пути, а скрипты сборки и проверок не обращаются к прежним. Старое имя учебника осталось в запросе Antigravity первого круга. В настройках Claude также сохранились два правила для прежнего пути задания, при этом действующие правила `Edit(source/**)` и `Write(source/**)` охватывают его новое расположение. [Перечень исходников](<C:/Users/Administrator/Desktop/optics-coursework/README.md:11>) · [Запрос первого круга](<C:/Users/Administrator/Desktop/optics-coursework/review/prompt_agy_p3_r1.md:191>) · [Настройки Claude](<C:/Users/Administrator/Desktop/optics-coursework/.claude/settings.json:67>)

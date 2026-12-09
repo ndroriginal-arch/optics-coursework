@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Проверка собранной курсовой (правила - .claude/rules/docx.md).
 
-python calc/check_docx.py [чистовик.docx] [--draft черновик.docx]
+python calc/check_docx.py [чистовик.docx] [--draft черновик.docx] [--noai вариант_без_ИИ.docx]
+(без аргументов - чистовик, черновик и вариант «без ИИ»)
 Проверяет: сквозную нумерацию рисунков, таблиц, формул (без пропусков и повторов); ссылки в тексте на каждый рисунок и
 таблицу; ключевые числа пункта 3 = calc/results.json; нет пометок «[уч.» в чистовике (и они есть в черновике); нет
 десятичной точки в числах; в PDF-рендере нет «¿» (ошибка формулы); содержание - строки на все заголовки;
@@ -20,6 +21,7 @@ from dump_docx import dump  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FINAL = os.path.join(ROOT, 'Никитин_Д.Р._КР_вариант10_испр.docx')
 DRAFT = os.path.join(ROOT, 'output', 'КР_черновик_с_пометками.docx')
+NOAI = os.path.join(ROOT, 'Никитин_Д.Р._КР_вариант10_испр_без_ИИ.docx')
 RES = json.load(open(os.path.join(ROOT, 'calc', 'results.json'), encoding='utf-8'))
 
 
@@ -67,7 +69,7 @@ def formula_widths(odt):
     return errs, warns
 
 
-def check(path, draft):
+def check(path, draft, noai=False):
     errs, warns = [], []
     lines = dump(path)
     text = '\n'.join(lines)
@@ -122,11 +124,19 @@ def check(path, draft):
         errs.append('в чистовике остались пометки [аудит …]')
     clean = text.replace(' [аудит ', '\x01').split('\x01')
     clean = clean[0] + ''.join(c.split(']', 1)[1] if ']' in c else c for c in clean[1:])
-    for kind, fid, old, new in build_docx.AUDIT_FIXES:
-        if kind in ('replace', 'append', 'before', 'before_pic') and new.strip() not in clean:
-            errs.append(f'правка аудита {fid} не видна в документе: «{new.strip()[:60]}»')
+    # в варианте «без ИИ» часть текстов правок аудита переписана (NOAI_EDITS): там проверяются правки варианта
+    plain = str.maketrans({**build_docx.SUB_MAP, **build_docx.SUP_MAP})   # дамп не различает подстрочный формат
+    for kind, fid, old, new in (build_docx.NOAI_EDITS if noai else build_docx.AUDIT_FIXES):
+        what = 'правка «без ИИ»' if noai else 'правка аудита'
+        want = new.strip().translate(plain) if noai else new.strip()
+        if kind in ('replace', 'append', 'before', 'before_pic') and want not in clean:
+            errs.append(f'{what} {fid} не видна в документе: «{new.strip()[:60]}»')
         if kind != 'split' and ('\N{EM DASH}' in new or '\N{EN DASH}' in new):
-            errs.append(f'правка аудита {fid}: в добавленном тексте тире вместо дефиса')
+            errs.append(f'{what} {fid}: в добавленном тексте тире вместо дефиса')
+    if noai:
+        left = [ch for ch in text if ch in build_docx.SUB_MAP or ch in build_docx.SUP_MAP]
+        if left:
+            errs.append(f'в варианте «без ИИ» остались индексы Unicode: {len(left)} ({"".join(sorted(set(left)))})')
     # правило дефиса: во всём документе нет длинного и короткого тире (в тексте автора их заменяет сборка)
     for ch, name in (('\N{EM DASH}', 'длинное тире'), ('\N{EN DASH}', 'короткое тире')):
         k = text.find(ch)
@@ -171,12 +181,15 @@ def main():
     final = args[0] if args and not args[0].startswith('--') else FINAL
     draft = args[args.index('--draft') + 1] if '--draft' in args else DRAFT
     total = 0
-    for path, is_draft in ((final, False), (draft, True)):
+    files = [(final, False, False), (draft, True, False)]
+    if not args or '--noai' in args:
+        files.append((args[args.index('--noai') + 1] if '--noai' in args else NOAI, False, True))
+    for path, is_draft, is_noai in files:
         if not os.path.exists(path):
             print(f'нет файла {path}')
             total += 1
             continue
-        errs, warns, info = check(path, is_draft)
+        errs, warns, info = check(path, is_draft, is_noai)
         print(info)
         for e in errs:
             print('  ОШИБКА:', e)
