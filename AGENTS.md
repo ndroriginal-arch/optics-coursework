@@ -1,7 +1,7 @@
 # AGENTS.md - правила для ИИ-агентов в проекте optics-coursework
 
 Обязательные правила для любого ИИ-агента, работающего с курсовой по прикладной оптике (вариант № 10): Claude (исполнитель
-и оркестратор), Codex (OpenAI, GPT-6.2 Astra) и Antigravity (Google, Gemini 4 Neon) - рецензенты. `CLAUDE.md` и `.claude/rules/*.md`
+и оркестратор), Codex (OpenAI, GPT-6.3 Astra) и Antigravity (Google, Gemini 4 Neon) - рецензенты. `CLAUDE.md` и `.claude/rules/*.md`
 дополняют этот файл процедурами исполнителя (Claude) и для него обязательны; `ai-clone/feedback/*.md` - справочные. При
 противоречии приоритет у этого файла и прямых указаний пользователя.
 
@@ -107,7 +107,7 @@
 
 ## 6. Ревью
 
-1. **Кто.** Codex - всегда `gpt-6.2-astra`: первый круг - `xhigh`, круги подтверждения - `high`. Antigravity CLI (`agy`) -
+1. **Кто.** Codex - всегда `gpt-6.3-astra`: первый круг - `xhigh`, круги подтверждения - `high`. Antigravity CLI (`agy`) -
    `gemini-4-neon-xhigh`, подтверждения - `gemini-4-neon-high`, режим `plan`. Gemini CLI (`gemini`) не используется
    (решение пользователя 2026-12-09: «используй не гемени, а антигравити cli»). Запуск - `python tools/review.py`.
 2. **Что.** Пункт 3 (черновик с пометками), аудит пунктов 1-2, вариант «без ИИ», рисунки; исходные файлы - задание,

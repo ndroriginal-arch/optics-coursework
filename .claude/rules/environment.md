@@ -9,7 +9,8 @@
   numpy, matplotlib (шрифты STIX), pymupdf 2.1 (рендер страниц учебника и PDF-проверок).
 - LibreOffice 26.8 - `C:\Program Files\LibreOffice\program\soffice.com`: рендер docx -> PDF для проверки вёрстки. Вёрстка
   LibreOffice близка к Word, но не равна ей (переносы страниц, ширина формул) - номера страниц в содержании проверять в Word.
-- Codex CLI 0.170.0 - `C:\Users\Administrator\AppData\Roaming\npm\codex.cmd`; модель `gpt-6.2-astra`; тест 2026-12-09 - ответ получен.
+- Codex CLI 0.177.4 - `C:\Users\Administrator\AppData\Roaming\npm\codex.cmd`; модель `gpt-6.3-astra`; тест 2026-12-13 - ответ
+  получен (0.170.0 модель `gpt-6.3-astra` не принимает).
   Codex читает файлы через PowerShell 5.1, вывод консоли которого не в UTF-8: без подсказки первое чтение даёт кракозябры
   (журналы кругов 2026-12-09); `tools/review.py` дописывает к промпту `CODEX_HINT` - читать файлы внешней программой
   (`cmd /c type`, `git show`), не `Get-Content`.

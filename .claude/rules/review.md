@@ -12,7 +12,7 @@
 
 ## Запуск
 - `python tools/review.py --who codex|agy|both --name <имя> [--effort xhigh|high] [--dry-run] [--force] [--images]`.
-  Codex: `codex exec -m gpt-6.2-astra -c model_reasoning_effort=<усилие> --sandbox read-only --skip-git-repo-check
+  Codex: `codex exec -m gpt-6.3-astra -c model_reasoning_effort=<усилие> --sandbox read-only --skip-git-repo-check
   -o review/codex_<имя>.md -` (промпт на stdin, рабочая папка - корень проекта: Codex сам читает файлы); журнал -
   `review/codex_<имя>.log`. Картинки (`-i`, список - `review/images_<имя>.txt`) - только с ключом `--images` и с
   разрешения пользователя (страницы учебника и рисунки 7-9 - разрешено 2026-12-09).
@@ -21,7 +21,7 @@
   (промпт до 30 000 знаков, вся командная строка до 32 000 единиц UTF-16 - проверяет `tools/review.py`). Отказ
   «Eligibility check failed» - до 3 попыток с паузой
   60 с (обычный повтор, без смены условий), затем статус - как есть.
-- Первый круг - `xhigh`, подтверждения - `high`. Модель Codex - только `gpt-6.2-astra`. Gemini CLI не используется.
+- Первый круг - `xhigh`, подтверждения - `high`. Модель Codex - только `gpt-6.3-astra`. Gemini CLI не используется.
 - Ревью идёт минуты - запускать в фоне; итог читать из файла ответа.
 
 ## Промпт

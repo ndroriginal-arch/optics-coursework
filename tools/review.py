@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Запуск рецензентов: Codex CLI (GPT-6.2 Astra) и Antigravity CLI (Gemini 4 Neon). Правила - .claude/rules/review.md.
+"""Запуск рецензентов: Codex CLI (GPT-6.3 Astra) и Antigravity CLI (Gemini 4 Neon). Правила - .claude/rules/review.md.
 
 python tools/review.py --who codex|agy|both --name <имя> [--effort xhigh|high] [--dry-run] [--force] [--images]
 
@@ -14,7 +14,7 @@ Antigravity: промпт review/prompt_agy_<имя>.md (если есть, ин
              паузой 60 с, без смены условий; затем статус как есть.
 Ответ и журнал заменяются только удачной попыткой: ответ пишется во временный файл и проверяется; неудача оставляет
 прежнюю пару «ответ и журнал» как есть и пишет журнал попытки в review/<кто>_<имя>.fail.log.
-Первый круг - xhigh, подтверждения - high. Модель Codex - только gpt-6.2-astra. Ограничения сервисов не обходятся:
+Первый круг - xhigh, подтверждения - high. Модель Codex - только gpt-6.3-astra. Ограничения сервисов не обходятся:
 никаких --dangerously-* и agy-unlock-analog. Ответ уже есть - без --force не перезапускается.
 Код возврата: 0 - все запрошенные ответы получены; 1 - хотя бы один рецензент без ответа (статус - в журнале).
 """
@@ -28,7 +28,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REVIEW = os.path.join(ROOT, 'review')
-CODEX_MODEL = 'gpt-6.2-astra'
+CODEX_MODEL = 'gpt-6.3-astra'
 AGY_MODEL = 'gemini-4-neon-{effort}'
 AGY_LIMIT = 30000
 CMDLINE_LIMIT = 32000                 # CreateProcess: 32 767 единиц UTF-16 на всю командную строку с нулём в конце

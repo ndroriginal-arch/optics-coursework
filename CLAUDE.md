@@ -10,7 +10,7 @@ optics-coursework - курсовая работа по прикладной оп
 > **Режим:** локальная папка + публичный GitHub `ndroriginal-arch/optics-coursework` (ветка `main`). Коммит и push в `origin`
 > разрешены пользователем 2026-12-09 (учётная запись этой машины). Свод правил для всех ИИ-агентов, включая рецензентов, -
 > [AGENTS.md](AGENTS.md); при расхождении с этим файлом верен AGENTS.md. Общие правила пользователя - `~/.claude/CLAUDE.md`
-> (русский язык, Codex GPT-6.2 Astra: первый круг xhigh, подтверждения high; порог квоты 99 %).
+> (русский язык, Codex GPT-6.3 Astra: первый круг xhigh, подтверждения high; порог квоты 99 %).
 
 ## Начало сессии
 
@@ -35,7 +35,7 @@ optics-coursework - курсовая работа по прикладной оп
 ## Инструменты
 
 Python 3.14 (lxml, python-docx, numpy, matplotlib, pymupdf), LibreOffice 26.8 (`soffice.com` - рендер docx в PDF для
-проверки вёрстки), Codex CLI (`codex exec`, GPT-6.2 Astra), Antigravity CLI (`agy`, Gemini 4 Neon), git + gh (GitHub),
+проверки вёрстки), Codex CLI (`codex exec`, GPT-6.3 Astra), Antigravity CLI (`agy`, Gemini 4 Neon), git + gh (GitHub),
 `pdftotext` (Git Bash). Gemini CLI (`gemini`) не используется: клиент снят с поддержки, пользователь велел брать
 Antigravity CLI (2026-12-09). Пути и версии - `.claude/rules/environment.md`.
 
